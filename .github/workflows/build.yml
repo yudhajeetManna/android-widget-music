@@ -42,18 +42,19 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.9.${{ github.run_number }}
-          name: "Lizmo v0.9.${{ github.run_number }} - Signed Release"
+          tag_name: v0.10.${{ github.run_number }}
+          name: "Lizmo v0.10.${{ github.run_number }} - Signed Release"
           body: |
-            ## 🏝️ Lizmo v0.9.${{ github.run_number }}
+            ## 🏝️ Lizmo v0.10.${{ github.run_number }}
 
             ### 🛡️ Signed & Safe Release
             This APK is built and signed with the official Lizmo release key.
             It is **not** a debug build — no test certificates, no Google Play Protect warnings.
 
-            ### 🌟 What's New in v0.9.0
-            - ✨ **Smooth Auto-Scrolling Lyrics**: Centered multi-line lyrics viewport with top/bottom gradient fade, manual scroll pause/auto-resume, and animated intro dots.
-            - 🎤 **Word-by-Word Synchronization**: Real-time 60fps word-by-word karaoke gradient wipe (supports Enhanced LRC, NetEase YRC, weighted LRC, and translated English lyrics) in both the expanded island and collapsed pill.
+            ### 🌟 What's New in v0.10.0
+            - 🎙️ **Google-Assistant-Style 3-Phrase Voice Calibration (No Key Needed)**: Record `"Hello Lizmo"`, `"Lizmo play song"`, and `"Lizmo pause music"` to auto-calibrate your room noise threshold and personal wake aliases.
+            - 💤 **Smart Wake & Auto-Sleep**: Saying `"Hello Lizmo"` activates listening for ~6.5 seconds with a chime and automatically goes back to quiet standby if no command is spoken.
+            - ✨ **Smooth Auto-Scrolling Lyrics & Word-by-Word Synchronization**: Centered multi-line lyrics viewport with 60fps word-by-word karaoke sweep in both expanded island and collapsed pill.
             - 🎮 **Full Voice Media Controls**: 20+ hands-free voice commands:
               - ⏸ **Playback**: pause, resume, next, back/previous, restart (0:00), stop.
               - 🔀 **Shuffle**: shuffle on, shuffle off, toggle shuffle.

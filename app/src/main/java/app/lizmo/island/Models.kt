@@ -53,9 +53,9 @@ enum class IslandTheme(
  * High = only loud/clear speech triggers (useful in noisy environments).
  */
 enum class MicSensitivity(val label: String, val rmsThresholdDb: Float) {
-    LOW("Low (whisper friendly)", -15f),      // fires on quiet speech; may pick up background noise
-    MEDIUM("Medium (recommended)", -8f),       // balanced: normal speaking distance
-    HIGH("High (loud/noisy room)", 0f);        // only fires on clear, loud speech
+    LOW("Low (whisper friendly)", -2.5f),     // fires on quiet speech; may pick up background noise
+    MEDIUM("Medium (recommended)", 0.2f),     // balanced: normal speaking distance
+    HIGH("High (loud/noisy room)", 3.0f);     // only fires on clear, loud speech
 
     fun next(): MicSensitivity = values()[(ordinal + 1) % values().size]
 }
@@ -72,10 +72,30 @@ object Prefs {
 
     fun setTheme(c: Context, t: IslandTheme) = sp(c).edit().putString("theme", t.name).apply()
 
-    /** Comma-separated names; add the spellings your phone mishears (e.g. "lizmo, lismo, limo"). */
-    const val DEFAULT_WAKE = "lizmo, lismo, lizma, limo"
+    /** Comma-separated names; add the spellings your phone mishears (e.g. "hello lizmo, lizmo, lismo"). */
+    const val DEFAULT_WAKE = "hello lizmo, hey lizmo, lizmo, lismo, lizma, limo"
     fun wake(c: Context): String = sp(c).getString("wake", DEFAULT_WAKE) ?: DEFAULT_WAKE
     fun setWake(c: Context, v: String) = sp(c).edit().putString("wake", v).apply()
+
+    /** 3-phrase Google-Assistant-style voice calibration values (SpeechRecognizer RMS dB scale). */
+    fun voiceCalibrated(c: Context): Boolean = sp(c).getBoolean("voice_calibrated", false)
+    fun setVoiceCalibrated(c: Context, v: Boolean) = sp(c).edit().putBoolean("voice_calibrated", v).apply()
+
+    fun calibratedNoiseDb(c: Context): Float = sp(c).getFloat("cal_noise_db", -2.0f)
+    fun setCalibratedNoiseDb(c: Context, v: Float) = sp(c).edit().putFloat("cal_noise_db", v).apply()
+
+    fun calibratedSpeechDb(c: Context): Float = sp(c).getFloat("cal_speech_db", 4.0f)
+    fun setCalibratedSpeechDb(c: Context, v: Float) = sp(c).edit().putFloat("cal_speech_db", v).apply()
+
+    fun calibratedThresholdDb(c: Context): Float = sp(c).getFloat("cal_thresh_db", 0.2f)
+    fun setCalibratedThresholdDb(c: Context, v: Float) = sp(c).edit().putFloat("cal_thresh_db", v).apply()
+
+    fun useCalibratedGate(c: Context): Boolean = sp(c).getBoolean("use_cal_gate", true)
+    fun setUseCalibratedGate(c: Context, v: Boolean) = sp(c).edit().putBoolean("use_cal_gate", v).apply()
+
+    fun effectiveRmsThresholdDb(c: Context): Float =
+        if (voiceCalibrated(c) && useCalibratedGate(c)) calibratedThresholdDb(c)
+        else micSensitivity(c).rmsThresholdDb
 
     fun voiceLang(c: Context): String = sp(c).getString("vlang", "en-IN") ?: "en-IN"
     fun setVoiceLang(c: Context, v: String) = sp(c).edit().putString("vlang", v).apply()

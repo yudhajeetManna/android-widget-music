@@ -75,8 +75,11 @@ class VoiceService : Service() {
         fun voiceProfileFile(ctx: Context): File = File(ctx.filesDir, "voice.eagle")
 
         fun wakeLabel(ctx: Context): String =
-            if (customKeywordFile(ctx).exists()) Prefs.wake(ctx).substringBefore(",").trim()
-            else Prefs.builtin(ctx).lowercase().replace('_', ' ')
+            if (Prefs.picoKey(ctx).isNotBlank() && !customKeywordFile(ctx).exists()) {
+                Prefs.builtin(ctx).lowercase().replace('_', ' ')
+            } else {
+                Prefs.wake(ctx).substringBefore(",").trim().ifEmpty { "hello lizmo" }
+            }
     }
 
     private val h = Handler(Looper.getMainLooper())
@@ -84,9 +87,13 @@ class VoiceService : Service() {
     private var pico: PorcupineManager? = null
     private var armedUntil = 0L
     private var hardErrors = 0
+    private var utterancePeakRms = -99f
+    private var utteranceSawRms = false
+    private val ACTIVE_WINDOW_MS = 6500L
+    private val basicRestartRunnable = Runnable { listenBasic() }
     private val commandTimeout = Runnable {
         if (currentState == State.LISTENING_FOR_COMMAND) {
-            finishCommand("Didn't catch that")
+            deactivateToStandby("\uD83D\uDCA4 Lizmo went to sleep")
         }
     }
 
@@ -103,27 +110,40 @@ class VoiceService : Service() {
     private val musicWatch = object : Runnable {
         override fun run() {
             if (!running) return
-            if (pico != null && (currentState == State.WAITING_FOR_WAKE || currentState == State.IDLE)) {
+            if (currentState == State.WAITING_FOR_WAKE || currentState == State.IDLE) {
                 val onlyMusic = Prefs.micMode(this@VoiceService) == "music"
                 val isPlaying = Playback.controller(this@VoiceService)?.playbackState?.state == PlaybackState.STATE_PLAYING
                 val wantMic = !onlyMusic || isPlaying
 
-                if (wantMic && micPaused) {
-                    micPaused = false
-                    try {
-                        pico?.start()
-                        attachFrames()
-                        currentState = State.WAITING_FOR_WAKE
-                        status("Listening for \"${wakeLabel(this@VoiceService)}\"")
-                    } catch (e: Exception) {
-                        begin()
+                if (pico != null) {
+                    if (wantMic && micPaused) {
+                        micPaused = false
+                        try {
+                            pico?.start()
+                            attachFrames()
+                            currentState = State.WAITING_FOR_WAKE
+                            status("Standby · Say \"${wakeLabel(this@VoiceService)}\"")
+                        } catch (e: Exception) {
+                            begin()
+                        }
+                    } else if (!wantMic && !micPaused) {
+                        micPaused = true
+                        detachFrames()
+                        try { pico?.stop() } catch (e: Exception) {}
+                        currentState = State.IDLE
+                        status("Microphone off — music is paused")
                     }
-                } else if (!wantMic && !micPaused) {
-                    micPaused = true
-                    detachFrames()
-                    try { pico?.stop() } catch (e: Exception) {}
-                    currentState = State.IDLE
-                    status("Microphone off — music is paused")
+                } else {
+                    if (wantMic && micPaused) {
+                        micPaused = false
+                        listenBasic()
+                    } else if (!wantMic && !micPaused) {
+                        micPaused = true
+                        h.removeCallbacks(basicRestartRunnable)
+                        resetRecognizer()
+                        currentState = State.IDLE
+                        status("Microphone off — music is paused")
+                    }
                 }
             }
             h.postDelayed(this, 2500)
@@ -225,7 +245,10 @@ class VoiceService : Service() {
             if (startPico()) return
             VoiceBus.say(this, "Porcupine key invalid — using basic voice recognizer", 3500)
         }
-        // Fallback: continuous transcription
+        // Fallback: Google-Assistant-style standby wake listening
+        micPaused = false
+        h.removeCallbacks(musicWatch)
+        h.postDelayed(musicWatch, 2500)
         h.post { listenBasic() }
     }
 
@@ -309,14 +332,28 @@ class VoiceService : Service() {
 
     private fun proceedToCommandListening() {
         currentState = State.LISTENING_FOR_COMMAND
+        armedUntil = SystemClock.elapsedRealtime() + ACTIVE_WINDOW_MS
         playChime()
-        VoiceBus.say(this, "🎤 Listening…", 8000)
-        VoiceBus.log("Listening for command…")
+        VoiceBus.say(this, "\uD83C\uDF99\uFE0F Listening\u2026", ACTIVE_WINDOW_MS)
+        status("Active (6s) · Speak a command")
 
         // Inter-engine stabilization delay (250ms) to ensure mic hardware is released by Porcupine
         h.postDelayed({ listenForOneCommand() }, 250)
         h.removeCallbacks(commandTimeout)
-        h.postDelayed(commandTimeout, 8500)
+        h.postDelayed(commandTimeout, ACTIVE_WINDOW_MS)
+    }
+
+    private fun activateFromStandby() {
+        h.removeCallbacks(basicRestartRunnable)
+        currentState = State.LISTENING_FOR_COMMAND
+        armedUntil = SystemClock.elapsedRealtime() + ACTIVE_WINDOW_MS
+        playChime()
+        VoiceBus.say(this, "\uD83C\uDF99\uFE0F Lizmo listening\u2026", ACTIVE_WINDOW_MS)
+        status("Active (6s) · Speak a command")
+        resetRecognizer()
+        h.removeCallbacks(commandTimeout)
+        h.postDelayed(commandTimeout, ACTIVE_WINDOW_MS)
+        h.postDelayed({ listenForOneCommand() }, 180)
     }
 
     private fun resumeWakeEngine() {
@@ -433,7 +470,15 @@ class VoiceService : Service() {
         } catch (e: Exception) {}
     }
 
-    // ── Command Listening (One-Shot) ──
+    private fun playSleepCue() {
+        try {
+            val t = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 45)
+            t.startTone(ToneGenerator.TONE_SUP_PIP, 90)
+            h.postDelayed({ t.release() }, 300)
+        } catch (e: Exception) {}
+    }
+
+    // ── Command Listening (One-Shot Active Window) ──
 
     private fun listenForOneCommand() {
         if (!running || currentState != State.LISTENING_FOR_COMMAND) return
@@ -442,25 +487,38 @@ class VoiceService : Service() {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Prefs.voiceLang(this@VoiceService))
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
             recognizer().startListening(intent)
         } catch (e: Exception) {
-            finishCommand("Couldn't start voice recognition")
+            deactivateToStandby("Couldn't start voice recognition")
         }
     }
 
     private fun finishCommand(feedback: String?) {
         h.removeCallbacks(commandTimeout)
+        armedUntil = 0L
         currentState = State.RESUMING_WAKE
         resetRecognizer()
         if (feedback != null) {
             VoiceBus.say(this, feedback)
             VoiceBus.log(feedback)
         }
-        resumeWakeEngine()
+        if (pico != null) resumeWakeEngine() else restartBasic(350L)
+    }
+
+    private fun deactivateToStandby(msg: String) {
+        h.removeCallbacks(commandTimeout)
+        armedUntil = 0L
+        currentState = State.RESUMING_WAKE
+        resetRecognizer()
+        playSleepCue()
+        VoiceBus.say(this, msg, 1400L)
+        status("Standby · Say \"${wakeLabel(this)}\"")
+        if (pico != null) resumeWakeEngine() else restartBasic(350L)
     }
 
     private fun recognizer(): SpeechRecognizer {
@@ -477,29 +535,31 @@ class VoiceService : Service() {
         rec = null
     }
 
-    // ── Basic Mode (Fallback when no key is set) ──
+    // ── Basic Mode (Standby Wake Mode when no Picovoice key is set) ──
 
     private fun listenBasic() {
-        if (!running) return
+        if (!running || micPaused) return
+        currentState = State.WAITING_FOR_WAKE
         try {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Prefs.voiceLang(this@VoiceService))
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
             recognizer().startListening(intent)
-            status("Listening for \"${wakeLabel(this)}\"…", notify = false)
+            status("Standby · Say \"${wakeLabel(this)}\"", notify = false)
         } catch (e: Exception) {
             hardError("Couldn't start: " + (e.message ?: e.javaClass.simpleName))
         }
     }
 
     private fun restartBasic(delayMs: Long) {
-        if (!running) return
-        h.removeCallbacksAndMessages(null)
-        h.postDelayed({ listenBasic() }, delayMs)
+        if (!running || micPaused) return
+        h.removeCallbacks(basicRestartRunnable)
+        h.postDelayed(basicRestartRunnable, delayMs)
     }
 
     private fun hardError(reason: String) {
@@ -516,7 +576,10 @@ class VoiceService : Service() {
     // ── Speech Recognizer Listener ──
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onReadyForSpeech(params: Bundle?) {
+            utterancePeakRms = -99f
+            utteranceSawRms = false
+        }
         override fun onBeginningOfSpeech() {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
@@ -524,28 +587,38 @@ class VoiceService : Service() {
 
         override fun onRmsChanged(rmsdB: Float) {
             VoiceBus.rmsListener?.invoke(rmsdB)
+            utteranceSawRms = true
+            if (rmsdB > utterancePeakRms) utterancePeakRms = rmsdB
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (currentState == State.LISTENING_FOR_COMMAND) return
             val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            if (!p.isNullOrBlank()) {
-                status("Hearing: \"$p\"", notify = false)
+            if (p.isNullOrBlank()) return
+            if (currentState == State.LISTENING_FOR_COMMAND) {
+                status("Active · Hearing: \"$p\"", notify = false)
+            } else {
+                status("Standby · Hearing: \"$p\"", notify = false)
             }
         }
 
         override fun onError(error: Int) {
             if (currentState == State.LISTENING_FOR_COMMAND) {
+                if ((error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH) &&
+                    SystemClock.elapsedRealtime() + 1200L < armedUntil
+                ) {
+                    h.postDelayed({ listenForOneCommand() }, 120L)
+                    return
+                }
                 val msg = if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH)
-                    "Didn't catch that" else speechErrorName(error)
-                finishCommand(msg)
+                    "\uD83D\uDCA4 Lizmo went to sleep" else speechErrorName(error)
+                deactivateToStandby(msg)
                 return
             }
 
             when (error) {
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH -> {
                     hardErrors = 0
-                    restartBasic(100)
+                    restartBasic(200)
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                     fail("Microphone permission missing")
@@ -563,52 +636,58 @@ class VoiceService : Service() {
             val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
 
             if (currentState == State.LISTENING_FOR_COMMAND) {
-                val said = list.firstOrNull()
+                val said = list.firstOrNull()?.trim()
                 if (said.isNullOrBlank()) {
-                    finishCommand("Didn't catch that")
+                    if (SystemClock.elapsedRealtime() + 1200L < armedUntil) {
+                        h.postDelayed({ listenForOneCommand() }, 120L)
+                    } else {
+                        deactivateToStandby("\uD83D\uDCA4 Lizmo went to sleep")
+                    }
                 } else {
                     currentState = State.EXECUTING_COMMAND
-                    status("Command: \"$said\"")
-                    val feedback = VoiceCommands.run(this@VoiceService, said)
+                    val cmd = WakeWord.extract(said, Prefs.wake(this@VoiceService))
+                        ?.takeIf { it.isNotBlank() } ?: said
+                    status("Command: \"$cmd\"")
+                    val feedback = VoiceCommands.run(this@VoiceService, cmd)
                     finishCommand(feedback)
                 }
                 return
             }
 
-            // Fallback mode result handling
-            handleBasicResult(list)
-            restartBasic(if (SystemClock.elapsedRealtime() < armedUntil) 100 else 200)
+            // Standby STT wake-word handling
+            val activated = handleBasicResult(list)
+            if (!activated && currentState == State.WAITING_FOR_WAKE) {
+                restartBasic(250)
+            }
         }
     }
 
-    private fun handleBasicResult(candidates: List<String>) {
-        if (candidates.isEmpty()) return
-        val now = SystemClock.elapsedRealtime()
+    /** Returns true if Lizmo transitioned to active 6s command mode (do not restart standby loop). */
+    private fun handleBasicResult(candidates: List<String>): Boolean {
+        if (candidates.isEmpty()) return false
 
-        if (now < armedUntil) {
-            armedUntil = 0L
-            status("Command: " + candidates[0])
-            val feedback = VoiceCommands.run(this, candidates[0])
-            VoiceBus.say(this, feedback)
-            return
+        val threshold = Prefs.effectiveRmsThresholdDb(this)
+        if (utteranceSawRms && utterancePeakRms < threshold) {
+            status("Ignored quiet sound (%.1f < %.1f dB)".format(utterancePeakRms, threshold), notify = false)
+            return false
         }
 
         val wake = Prefs.wake(this)
         for (c in candidates) {
             val rest = WakeWord.extract(c, wake) ?: continue
             if (rest.isBlank()) {
-                armedUntil = now + 8000
-                status("Heard wake word — say your command")
-                playChime()
-                VoiceBus.say(this, "🎤 Listening…", 8000)
+                activateFromStandby()
+                return true
             } else {
+                playChime()
                 status("Command: $rest")
                 val feedback = VoiceCommands.run(this, rest)
                 VoiceBus.say(this, feedback)
+                return false
             }
-            return
         }
-        status("Heard: \"${candidates[0]}\" (no wake word)", notify = false)
+        status("Standby · Heard: \"${candidates[0]}\"", notify = false)
+        return false
     }
 
     override fun onDestroy() {

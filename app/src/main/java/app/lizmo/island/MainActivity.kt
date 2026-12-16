@@ -253,8 +253,13 @@ class MainActivity : Activity() {
                 setPadding(0, dp(4), 0, dp(12))
             })
             val keyPresent = Prefs.picoKey(this@MainActivity).isNotBlank()
-            val engineBadge = if (keyPresent) "  Porcupine On-Device Wake Word  ●  Active" else "  SpeechRecognizer Fallback Mode"
-            addView(chip(engineBadge, Color.parseColor("#22FFFFFF"), if (keyPresent) GREEN else GOLD).apply {
+            val isCalibrated = Prefs.voiceCalibrated(this@MainActivity)
+            val engineBadge = when {
+                keyPresent -> "  Porcupine On-Device Wake Word  ●  Active"
+                isCalibrated -> "  Voice Match Calibrated  ●  Say \"Hello Lizmo\""
+                else -> "  Standby Wake Mode  ●  Say \"Hello Lizmo\""
+            }
+            addView(chip(engineBadge, Color.parseColor("#22FFFFFF"), if (keyPresent || isCalibrated) GREEN else GOLD).apply {
                 gravity = Gravity.CENTER
             })
         })
@@ -317,7 +322,7 @@ class MainActivity : Activity() {
             addView(divider())
             addView(stepRow("1", "Play any music", "Open Spotify, YouTube Music, JioSaavn, or any player and start a song.", ACCENT))
             addView(stepRow("2", "Island appears automatically", "A floating pill appears at the top of your screen. Tap it to expand.", ACCENT2))
-            addView(stepRow("3", "Say your wake word", "Say \"lizmo\" (or your chosen name). Porcupine wakes up on-device instantly.", GREEN))
+            addView(stepRow("3", "Say \"Hello Lizmo\"", "Wakes up for ~6 seconds with a chime. If you stay silent, it goes right back to sleep.", GREEN))
             addView(stepRow("4", "Speak your command", "Pause, skip, play song, volume up/down, repeat, or ask what's playing.", GOLD))
             addView(divider())
             addView(tv("💡  Tip: You can also tap the mic in the 'Quick Actions' below or use the Quick Settings tile.", 11f, DIMMER).apply {
@@ -458,33 +463,53 @@ class MainActivity : Activity() {
         root.addView(wakeCard, lp(0, 12))
 
         // ═══════════════════════════════════════════════════════════════════════
-        // SECTION 4 — SPEAKER VERIFICATION & ENROLLMENT (EAGLE)
+        // SECTION 4 — VOICE MATCH & CALIBRATION (GOOGLE ASSISTANT STYLE)
         // ═══════════════════════════════════════════════════════════════════════
-        root.addView(tv("  Speaker Recognition", 13f, DIMMER, bold = true).apply {
+        root.addView(tv("  Voice Match & Calibration", 13f, DIMMER, bold = true).apply {
             setPadding(dp(20), dp(4), 0, dp(8))
         })
         val enrollCard = card(Color.parseColor("#EC4899")) {
-            addView(sectionHeader("👤", "Voice Lock (Only Your Voice)"))
+            addView(sectionHeader("🎙️", "3-Phrase Voice Setup (No Key Needed)"))
             addView(divider())
-            addView(tv("Train Lizmo on your voice with 3 different sentences. Once enrolled, Lizmo verifies your voiceprint before executing commands.", 13f, DIM).apply {
+            addView(tv("Record 3 phrases (\"Hello Lizmo\", \"Lizmo play song\", \"Lizmo pause music\") so Lizmo learns your voice threshold and accent aliases.", 13f, DIM).apply {
                 setPadding(0, dp(2), 0, dp(10))
             })
 
-            enrollStatusTv = tv("Checking voice profile…", 13f, WHITE, bold = true).apply {
+            enrollStatusTv = tv("Checking voice calibration…", 13f, WHITE, bold = true).apply {
                 setPadding(0, 0, 0, dp(8))
             }
             addView(enrollStatusTv)
 
-            // Switch to enable/disable lock
+            addView(primaryBtn("🎙️  Calibrate Voice (3 Phrases)", Color.parseColor("#EC4899")) {
+                startActivity(Intent(this@MainActivity, EnrollActivity::class.java))
+            })
+
+            deleteVoiceBtn = ghostBtn("🗑️  Reset Voice Calibration") {
+                val f = VoiceService.voiceProfileFile(this@MainActivity)
+                if (f.exists()) f.delete()
+                Prefs.setLock(this@MainActivity, false)
+                Prefs.setVoiceCalibrated(this@MainActivity, false)
+                Prefs.setWake(this@MainActivity, Prefs.DEFAULT_WAKE)
+                voiceLockSw.isChecked = false
+                refreshEnrollStatus()
+                Toast.makeText(this@MainActivity, "Voice calibration reset", Toast.LENGTH_SHORT).show()
+            }
+            addView(deleteVoiceBtn.apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
+            })
+
+            addView(divider())
+
+            // Optional Picovoice Eagle speaker lock toggle
             voiceLockSw = Switch(this@MainActivity).apply {
-                text = "Only respond to enrolled voice"
+                text = "Eagle Speaker Lock (Optional, requires Picovoice key)"
                 setTextColor(WHITE)
-                textSize = 13f
+                textSize = 12f
                 isChecked = Prefs.lock(this@MainActivity)
                 setOnCheckedChangeListener { _, on ->
                     val profileExists = VoiceService.voiceProfileFile(this@MainActivity).exists()
                     if (on && !profileExists) {
-                        Toast.makeText(this@MainActivity, "Enroll your voice first!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "Add a Picovoice key & train Eagle Lock inside Calibrate Voice first.", Toast.LENGTH_SHORT).show()
                         isChecked = false
                     } else {
                         Prefs.setLock(this@MainActivity, on)
@@ -497,14 +522,12 @@ class MainActivity : Activity() {
             }
             addView(voiceLockSw)
 
-            addView(divider())
-
-            // Strictness selector
-            addView(tv("Verification Strictness:", 13f, WHITE, bold = true))
+            // Strictness selector (for optional Eagle speaker lock)
+            addView(tv("Eagle Speaker Lock Strictness:", 12f, DIM, bold = true).apply { setPadding(0, dp(6), 0, 0) })
             val strictRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                setPadding(0, dp(6), 0, dp(10))
+                setPadding(0, dp(6), 0, dp(4))
             }
             val strictLevels = listOf("Relaxed (0.30)", "Balanced (0.45)", "Strict (0.60)")
             val strictButtons = ArrayList<TextView>()
@@ -541,22 +564,6 @@ class MainActivity : Activity() {
                 })
             }
             addView(strictRow)
-
-            addView(primaryBtn("🎙️  Teach Lizmo Your Voice", Color.parseColor("#EC4899")) {
-                startActivity(Intent(this@MainActivity, EnrollActivity::class.java))
-            })
-
-            deleteVoiceBtn = ghostBtn("🗑️  Delete Enrolled Voice") {
-                val f = VoiceService.voiceProfileFile(this@MainActivity)
-                if (f.exists()) f.delete()
-                Prefs.setLock(this@MainActivity, false)
-                voiceLockSw.isChecked = false
-                refreshEnrollStatus()
-                Toast.makeText(this@MainActivity, "Voice profile deleted", Toast.LENGTH_SHORT).show()
-            }
-            addView(deleteVoiceBtn.apply {
-                (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
-            })
         }
         root.addView(enrollCard, lp(0, 12))
 
@@ -629,6 +636,72 @@ class MainActivity : Activity() {
             addView(tv("Tip: 'Only While Music Plays' releases the microphone as soon as music stops, removing Android's green privacy indicator.", 11f, DIMMER).apply {
                 setPadding(0, dp(2), 0, dp(10))
             })
+
+            addView(divider())
+
+            // Mic Sensitivity / Calibrated Gate
+            addView(tv("Voice Noise Gate Sensitivity:", 13f, WHITE, bold = true))
+            val sensRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(6), 0, dp(8))
+            }
+            val sensOptions = listOf("Auto", "Low", "Med", "High")
+            val sensButtons = ArrayList<TextView>()
+            fun currentSensIndex(): Int =
+                if (Prefs.voiceCalibrated(this@MainActivity) && Prefs.useCalibratedGate(this@MainActivity)) 0
+                else when (Prefs.micSensitivity(this@MainActivity)) {
+                    MicSensitivity.LOW -> 1
+                    MicSensitivity.MEDIUM -> 2
+                    MicSensitivity.HIGH -> 3
+                }
+
+            fun refreshSensButtons() {
+                val cur = currentSensIndex()
+                sensButtons.forEachIndexed { idx, b ->
+                    val sel = idx == cur
+                    b.setTextColor(if (sel) GOLD else DIM)
+                    (b.background as? GradientDrawable)?.apply {
+                        setColor(if (sel) Color.parseColor("#33F59E0B") else Color.parseColor("#0DFFFFFF"))
+                        setStroke(dp(1), if (sel) GOLD else Color.parseColor("#22FFFFFF"))
+                    }
+                }
+            }
+
+            sensOptions.forEachIndexed { idx, label ->
+                val b = TextView(this@MainActivity).apply {
+                    text = label
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                    background = GradientDrawable().apply { cornerRadius = dp(8).toFloat() }
+                    setOnClickListener {
+                        if (idx == 0) {
+                            if (!Prefs.voiceCalibrated(this@MainActivity)) {
+                                Toast.makeText(this@MainActivity, "Run 3-Phrase Voice Calibration first for Auto gate!", Toast.LENGTH_SHORT).show()
+                                return@setOnClickListener
+                            }
+                            Prefs.setUseCalibratedGate(this@MainActivity, true)
+                        } else {
+                            Prefs.setUseCalibratedGate(this@MainActivity, false)
+                            val lvl = when (idx) {
+                                1 -> MicSensitivity.LOW
+                                2 -> MicSensitivity.MEDIUM
+                                else -> MicSensitivity.HIGH
+                            }
+                            Prefs.setMicSensitivity(this@MainActivity, lvl)
+                        }
+                        refreshSensButtons()
+                        refreshEnrollStatus()
+                    }
+                }
+                sensButtons.add(b)
+                sensRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                })
+            }
+            refreshSensButtons()
+            addView(sensRow)
 
             addView(divider())
 
@@ -787,15 +860,18 @@ class MainActivity : Activity() {
     }
 
     private fun refreshEnrollStatus() {
-        val enrolled = VoiceService.voiceProfileFile(this).exists()
+        val cal = Prefs.voiceCalibrated(this)
+        val eagleEnrolled = VoiceService.voiceProfileFile(this).exists()
         val locked = Prefs.lock(this)
+        val gateDb = Prefs.effectiveRmsThresholdDb(this)
         enrollStatusTv.text = when {
-            enrolled && locked -> "✅ Enrolled & Active (Lizmo only responds to you)"
-            enrolled           -> "✓ Enrolled (Lock toggle is currently OFF)"
-            else               -> "○ Not enrolled yet (responds to any voice)"
+            cal && eagleEnrolled && locked -> "✅ Calibrated (%.1f dB) + Eagle Lock Active".format(gateDb)
+            cal -> "✅ Voice Calibrated (Gate %.1f dB) · Say \"Hello Lizmo\"".format(gateDb)
+            eagleEnrolled && locked -> "✅ Eagle Speaker Lock Active"
+            else -> "○ Not calibrated yet — tap below to record 3 phrases"
         }
-        enrollStatusTv.setTextColor(if (enrolled) GREEN else Color.parseColor("#E0E0E0"))
-        deleteVoiceBtn.visibility = if (enrolled) View.VISIBLE else View.GONE
+        enrollStatusTv.setTextColor(if (cal || eagleEnrolled) GREEN else Color.parseColor("#E0E0E0"))
+        deleteVoiceBtn.visibility = if (cal || eagleEnrolled) View.VISIBLE else View.GONE
         voiceLockSw.isChecked = locked
     }
 
@@ -875,7 +951,7 @@ class MainActivity : Activity() {
                         report.append("ℹ No control or wake word matched in transcript.\n")
                     }
                     report.append(if (keyActive) "⚡ Porcupine key configured (uses acoustic wake word)"
-                                  else "ℹ No Picovoice key (uses STT wake word)")
+                                  else "🎙️ Standby Wake Mode (Gate: %.1f dB)".format(Prefs.effectiveRmsThresholdDb(this@MainActivity)))
 
                     voiceStatus.text = report.toString()
                     updateVu(-10f)

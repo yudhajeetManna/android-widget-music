@@ -154,5 +154,32 @@ class VoiceCommandsTest {
 
         val normalized2 = VoiceCommands.normalize("hey lizmo turn the volume down a bit")
         assertEquals("turn the volume down", normalized2)
+
+        val normalized3 = VoiceCommands.normalize("hello lizmo pause the music")
+        assertEquals("pause the music", normalized3)
+    }
+
+    @Test
+    fun testWakeWordAndCalibrationLearning() {
+        val wake = Prefs.DEFAULT_WAKE
+        assertEquals("", WakeWord.extract("Hello Lizmo", wake))
+        assertEquals("", WakeWord.extract("hello liz mo", wake))
+        assertEquals("play kesariya", WakeWord.extract("Hello Lizmo play Kesariya", wake))
+        assertEquals("pause music", WakeWord.extract("Lizmo pause music", wake))
+
+        val step1Aliases = WakeWord.extractLearnedAliases(listOf("hello lismo", "hello lizmo"))
+        assertTrue(step1Aliases.contains("hello lismo"))
+        assertTrue(step1Aliases.contains("lismo"))
+
+        val step2Aliases = WakeWord.extractLearnedAliases(
+            listOf("lismo play song"),
+            setOf("play", "song", "music")
+        )
+        assertTrue(step2Aliases.contains("lismo"))
+
+        assertTrue(WakeWord.isCalibrationAcceptable(listOf("hello lismo"), 0, wake))
+        assertFalse(WakeWord.isCalibrationAcceptable(listOf("random weather words"), 0, wake))
+        assertTrue(WakeWord.isCalibrationAcceptable(listOf("lismo play song"), 1, wake))
+        assertTrue(WakeWord.isCalibrationAcceptable(listOf("lizmo pause music"), 2, wake))
     }
 }

@@ -51,7 +51,7 @@ object VoiceCommands {
     // ── Pre-processing & Normalization ────────────────────────────────────────
 
     private val LEADING_FLUFF = Regex(
-        """^(hey\s+lizmo|ok\s+lizmo|lizmo|can\s+you\s+please|could\s+you\s+please|can\s+you|could\s+you|would\s+you|please|kindly|just|a\s+little\s+bit|a\s+bit|a\s+little)\s+""",
+        """^(hello\s+lizmo|hey\s+lizmo|hi\s+lizmo|ok\s+lizmo|okay\s+lizmo|lizmo|can\s+you\s+please|could\s+you\s+please|can\s+you|could\s+you|would\s+you|please|kindly|just|a\s+little\s+bit|a\s+bit|a\s+little)\s+""",
         RegexOption.IGNORE_CASE
     )
 
@@ -392,9 +392,22 @@ object WakeWord {
 
     private fun close(a: String, b: String): Boolean = a == b || (b.length >= 5 && lev(a, b) <= 1)
 
+    private fun looksLikeLizmoToken(tok: String): Boolean =
+        tok.length >= 3 && (
+            lev(tok, "lizmo") <= 2 ||
+            tok.startsWith("liz") ||
+            tok.startsWith("lis") ||
+            tok.startsWith("les") ||
+            tok == "gizmo"
+        )
+
     fun extract(said: String, wakeCsv: String): String? {
-        for (alias in wakeCsv.split(",")) {
-            val r = extractOne(said, alias.trim())
+        val aliases = wakeCsv.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .sortedByDescending { it.length }
+        for (alias in aliases) {
+            val r = extractOne(said, alias)
             if (r != null) return r
         }
         return null
@@ -404,17 +417,66 @@ object WakeWord {
         val t = norm(said).split(" ").filter { it.isNotEmpty() }
         val w = norm(wake).split(" ").filter { it.isNotEmpty() }
         if (w.isEmpty() || t.size < w.size) return null
-        for (i in 0..minOf(2, t.size - w.size)) {
+        for (i in 0..minOf(3, t.size - w.size)) {
             var ok = true
             for (k in w.indices) {
                 if (!close(t[i + k], w[k])) { ok = false; break }
             }
             if (ok) return t.drop(i + w.size).joinToString(" ")
-            if (w.size == 1 && i + 1 < t.size && close(t[i] + t[i + 1], w[0])) {
-                return t.drop(i + 2).joinToString(" ")
+            // Handle split wake word e.g. "hello liz mo" or "liz mo"
+            val splitTailIdx = i + w.size - 1
+            if (splitTailIdx + 1 < t.size) {
+                var prefixOk = true
+                for (k in 0 until w.size - 1) {
+                    if (!close(t[i + k], w[k])) { prefixOk = false; break }
+                }
+                if (prefixOk && close(t[splitTailIdx] + t[splitTailIdx + 1], w.last())) {
+                    return t.drop(splitTailIdx + 2).joinToString(" ")
+                }
             }
         }
         return null
+    }
+
+    fun extractLearnedAliases(candidates: List<String>, trailingKeywords: Set<String> = emptySet()): List<String> {
+        val out = LinkedHashSet<String>()
+        for (raw in candidates) {
+            val tokens = norm(raw).split(" ").filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) continue
+            if (trailingKeywords.isEmpty()) {
+                if (tokens.size <= 3 && tokens.any { looksLikeLizmoToken(it) }) {
+                    out.add(tokens.joinToString(" "))
+                    val last = tokens.last()
+                    if (looksLikeLizmoToken(last)) out.add(last)
+                }
+            } else {
+                val kwIdx = tokens.indexOfFirst { it in trailingKeywords }
+                if (kwIdx in 1..3) {
+                    val prefix = tokens.subList(0, kwIdx)
+                    if (prefix.any { looksLikeLizmoToken(it) }) {
+                        out.add(prefix.joinToString(" "))
+                        val last = prefix.last()
+                        if (looksLikeLizmoToken(last)) out.add(last)
+                    }
+                }
+            }
+        }
+        return out.toList()
+    }
+
+    fun isCalibrationAcceptable(candidates: List<String>, step: Int, wakeCsv: String): Boolean {
+        val cleaned = candidates.map { norm(it) }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return false
+        return when (step) {
+            0 -> cleaned.any { extract(it, wakeCsv) != null || extractLearnedAliases(listOf(it)).isNotEmpty() }
+            1 -> cleaned.any { s ->
+                extract(s, wakeCsv) != null || s.contains("play") || s.contains("song") || s.contains("music")
+            }
+            else -> cleaned.any { s ->
+                extract(s, wakeCsv) != null || s.contains("pause") || s.contains("music") ||
+                    s.contains("stop") || s.contains("next") || s.contains("skip")
+            }
+        }
     }
 }
 

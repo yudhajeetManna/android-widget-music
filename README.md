@@ -4,14 +4,14 @@
 
 **Dynamic Island Floating Music Overlay with Synchronized Karaoke Lyrics, Real-Time Translation, and Hands-Free Voice Control for Android.**
 
-[![Release](https://img.shields.io/badge/Release-v0.9.0%20(Signed)-blueviolet?style=for-the-badge&logo=android)](https://github.com/yudhajeetManna/android-widget-music/releases)
+[![Release](https://img.shields.io/badge/Release-v0.10.0%20(Signed)-blueviolet?style=for-the-badge&logo=android)](https://github.com/yudhajeetManna/android-widget-music/releases)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-brightgreen?style=for-the-badge&logo=android)](https://developer.android.com)
 [![Build Status](https://img.shields.io/badge/Build-Automated%20CI%2FCD-success?style=for-the-badge&logo=githubactions)](https://github.com/yudhajeetManna/android-widget-music/actions)
 [![Security](https://img.shields.io/badge/Security-Signed%20Release%20Key-blue?style=for-the-badge)](#-why-is-it-safe)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Telemetry-blue?style=for-the-badge)](#-privacy--permissions)
 [![License](https://img.shields.io/badge/License-MIT-orange?style=for-the-badge)](LICENSE)
 
-[**📥 Download Latest Signed APK (v0.9.0)**](https://github.com/yudhajeetManna/android-widget-music/releases/latest/download/Lizmo.apk) • [**✨ Features**](#-features) • [**🚀 Installation**](#-quick-installation-guide) • [**🗣️ Voice Commands**](#-voice-commands-cheat-sheet) • [**🛠️ Troubleshooting**](#%EF%B8%8F-troubleshooting)
+[**📥 Download Latest Signed APK (v0.10.0)**](https://github.com/yudhajeetManna/android-widget-music/releases/latest/download/Lizmo.apk) • [**✨ Features**](#-features) • [**🚀 Installation**](#-quick-installation-guide) • [**🗣️ Voice Commands**](#-voice-commands-cheat-sheet) • [**🛠️ Troubleshooting**](#%EF%B8%8F-troubleshooting)
 
 </div>
 
