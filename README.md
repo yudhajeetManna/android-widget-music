@@ -1,6 +1,6 @@
 # Lizmo (Windows 11)
 
-Pops up when music plays, synced lyrics, 5 themes, song search, and hands-free voice control.
+Pops up when music plays, smooth auto-scrolling & word-synced lyrics, 5 themes, song search, and hands-free voice control.
 
 ## Build the installer (GitHub Actions)
 1. Push this folder to a GitHub repo on `main`.

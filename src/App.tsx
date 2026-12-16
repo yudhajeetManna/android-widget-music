@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useMedia } from "./hooks/useMedia";
 import { useVoice, VoiceAction } from "./hooks/useVoice";
 import { getLyrics, Line } from "./lib/lyrics";
+import LyricsView, { findActiveLineIdx, PillLyric } from "./LyricsView";
 import Search from "./Search";
 import "./island.css";
 
@@ -29,7 +30,7 @@ function accentFrom(src: string): Promise<string> {
 }
 
 export default function App() {
-  const { track, pos } = useMedia();
+  const { track, pos, getPos } = useMedia();
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -39,14 +40,17 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [accent, setAccent] = useState("#7c5cff");
   const hover = useRef(false);
+  const loadGen = useRef(0);
 
   const trackKey = track ? `${track.title}|${track.artist}` : "";
   const playing = !!track?.playing;
 
   const load = (force: boolean) => {
     if (!track) return;
+    const gen = ++loadGen.current;
     setLines([]); setSource(""); setLoaded(false);
     getLyrics(track.title, track.artist, track.album, track.duration_ms, force).then((r) => {
+      if (loadGen.current !== gen) return;
       setLines(r.lines); setSource(r.source); setLoaded(true);
     });
   };
@@ -144,13 +148,7 @@ export default function App() {
     load(false);
   }, [trackKey]);
 
-  const idx = useMemo(() => {
-    let i = -1;
-    for (let k = 0; k < lines.length; k++) {
-      if (lines[k].t <= pos + 150) i = k; else break;
-    }
-    return i;
-  }, [lines, pos]);
+  const idx = useMemo(() => findActiveLineIdx(lines, pos), [lines, pos]);
 
   if (!track && !listening && !searching) {
     return (
@@ -165,11 +163,8 @@ export default function App() {
     );
   }
 
-  const cur = lines[idx]?.text ?? "";
-  const next = lines[idx + 1]?.text ?? "";
+  const pillHasLyric = idx >= 0 && !!lines[idx]?.text;
   const status = !loaded ? "searching lyrics…" : lines.length ? source : "no lyrics found";
-  const shown =
-    cur || (lines.length ? "♪" : loaded ? "No lyrics found · tap to retry" : "Searching lyrics…");
   const pct = track?.duration_ms ? Math.min(100, (pos / track.duration_ms) * 100) : 0;
 
   return (
@@ -196,10 +191,31 @@ export default function App() {
             <div className="voice-pill">
               <span className="voice-dot" /> Listening… ({audioLevel}%) [Sens: {sensitivity.toUpperCase()}]
             </div>
+          ) : open ? (
+            <>
+              <b>{track?.title ?? "Lizmo"}</b>
+              <span className="meta-sub">
+                {track?.artist ?? ""} ·{" "}
+                <button
+                  type="button"
+                  className="src-btn"
+                  title="Click to reload lyrics"
+                  onClick={() => load(true)}
+                >
+                  {status}
+                </button>
+              </span>
+            </>
           ) : (
             <>
-              <b>{open ? (track?.title ?? "Lizmo") : cur || (track?.title ?? "Lizmo")}</b>
-              <span>{open ? `${track?.artist ?? ""} · ${status}` : cur ? "" : (track?.artist ?? "")}</span>
+              <PillLyric
+                lines={lines}
+                getPos={getPos}
+                playing={playing}
+                pos={pos}
+                fallback={track?.title ?? "Lizmo"}
+              />
+              {!pillHasLyric && <span>{track?.artist ?? ""}</span>}
             </>
           )}
         </div>
@@ -210,10 +226,14 @@ export default function App() {
 
       {open && (
         <>
-          <div className="lyric" onClick={() => load(true)}>
-            <p className="cur" key={idx}>{shown}</p>
-            <p className="next">{next}</p>
-          </div>
+          <LyricsView
+            lines={lines}
+            getPos={getPos}
+            playing={playing}
+            pos={pos}
+            loaded={loaded}
+            onRetry={() => load(true)}
+          />
           <div className="bar"><div style={{ width: `${pct}%` }} /></div>
           {listening && (
             <div

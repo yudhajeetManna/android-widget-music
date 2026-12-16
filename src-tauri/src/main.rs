@@ -55,7 +55,7 @@ fn set_open(app: tauri::AppHandle, open: bool) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_focusable(false); // never steal focus from games / typing
     }
-    let (lw, lh) = if open { (420.0, 190.0) } else { (260.0, 48.0) };
+    let (lw, lh) = if open { (420.0, 236.0) } else { (260.0, 48.0) };
     place(&app, lw, lh, true);
 }
 
@@ -67,7 +67,7 @@ fn set_search(app: tauri::AppHandle, on: bool) {
             let _ = w.set_focus();
         }
     }
-    place(&app, 420.0, if on { 460.0 } else { 190.0 }, true);
+    place(&app, 420.0, if on { 460.0 } else { 236.0 }, true);
 }
 
 #[tauri::command]

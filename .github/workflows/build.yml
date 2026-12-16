@@ -23,6 +23,6 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: win-v0.1.${{ github.run_number }}
-          name: Lizmo for Windows v0.1.${{ github.run_number }}
+          tag_name: win-v0.2.${{ github.run_number }}
+          name: Lizmo for Windows v0.2.${{ github.run_number }}
           files: src-tauri/target/release/bundle/nsis/*.exe

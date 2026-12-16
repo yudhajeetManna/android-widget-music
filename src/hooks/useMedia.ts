@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 export type Track = {
@@ -11,17 +11,23 @@ export function useMedia() {
   const [pos, setPos] = useState(0);
   const base = useRef({ pos: 0, at: performance.now(), playing: false });
 
+  const getPos = useCallback(() => {
+    const b = base.current;
+    return b.pos + (b.playing ? performance.now() - b.at : 0);
+  }, []);
+
   useEffect(() => {
     const un = listen<Track>("media://update", (e) => {
       const t = e.payload;
       setTrack(t.title ? t : null);
       base.current = { pos: t.position_ms, at: performance.now(), playing: t.playing };
+      setPos(t.position_ms);
     });
     let raf = 0, lastPaint = 0;
     const tick = (now: number) => {
-      if (now - lastPaint > 100) {
-        const b = base.current;
-        setPos(b.pos + (b.playing ? now - b.at : 0));
+      const b = base.current;
+      if (b.playing && now - lastPaint > 100) {
+        setPos(b.pos + (now - b.at));
         lastPaint = now;
       }
       raf = requestAnimationFrame(tick);
@@ -30,5 +36,5 @@ export function useMedia() {
     return () => { un.then((f) => f()); cancelAnimationFrame(raf); };
   }, []);
 
-  return { track, pos };
+  return { track, pos, getPos };
 }
