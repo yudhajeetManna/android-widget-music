@@ -38,11 +38,11 @@ enum class IslandTheme(
     val accentStroke: Boolean = false,
     val light: Boolean = false
 ) {
-    GLASS(Color.parseColor("#E6101014"), Color.parseColor("#E61A1A24"), Color.WHITE, Color.parseColor("#22FFFFFF")),
-    NEON(Color.parseColor("#FF05010F"), Color.parseColor("#FF05010F"), Color.parseColor("#FFE8E0FF"), 0, accentStroke = true),
-    MINIMAL(Color.BLACK, Color.BLACK, Color.WHITE, 0),
-    SUNSET(Color.parseColor("#FFFF5F6D"), Color.parseColor("#FF6A1B9A"), Color.WHITE, 0),
-    MONO(Color.parseColor("#FFF4F4F5"), Color.parseColor("#FFE4E4E7"), Color.parseColor("#FF111111"), Color.parseColor("#22000000"), light = true);
+    GLASS(Color.parseColor("#EB111318"), Color.parseColor("#EB171B24"), Color.parseColor("#F4F5F7"), Color.parseColor("#24FFFFFF")),
+    NEON(Color.parseColor("#FF080810"), Color.parseColor("#FF080810"), Color.parseColor("#FFE8E0FF"), 0, accentStroke = true),
+    MINIMAL(Color.BLACK, Color.BLACK, Color.WHITE, Color.parseColor("#18FFFFFF")),
+    SUNSET(Color.parseColor("#FFE14D5C"), Color.parseColor("#FF5B1B88"), Color.WHITE, Color.parseColor("#1FFFFFFF")),
+    MONO(Color.parseColor("#FFF6F7F9"), Color.parseColor("#FFE9ECF1"), Color.parseColor("#FF111318"), Color.parseColor("#1F000000"), light = true);
 
     fun next(): IslandTheme = values()[(ordinal + 1) % values().size]
 }

@@ -1,30 +1,26 @@
 package app.lizmo.island
 
 import android.app.Activity
-import android.app.SearchManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.widget.BaseAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -32,7 +28,7 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Search any song (typed or spoken), scroll the results, tap to play in your music app. */
+/** Search any song (typed or spoken), scroll results, tap to play or hold to preview. */
 class SearchActivity : Activity() {
     companion object {
         const val EXTRA_VOICE = "voice"
@@ -42,6 +38,7 @@ class SearchActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private val songs = ArrayList<Song>()
     private lateinit var input: EditText
+    private lateinit var clearBtn: ImageView
     private lateinit var status: TextView
     private lateinit var adapter: ResultAdapter
     private var searchId = 0
@@ -49,26 +46,56 @@ class SearchActivity : Activity() {
     private var preview: MediaPlayer? = null
     private val debounce = Runnable { runSearch(input.text.toString(), false) }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = LizmoUi.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LizmoUi.applySystemBars(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0B0F"))
-            setPadding(dp(16), dp(40), dp(16), dp(8))
+            setBackgroundColor(LizmoUi.BG)
+            setPadding(dp(16), dp(20), dp(16), dp(8))
         }
 
+        // Pro search bar container
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = LizmoUi.roundedBg(LizmoUi.SURFACE, 14, LizmoUi.STROKE, 1, this@SearchActivity)
         }
+
+        val backBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_back)
+            setColorFilter(LizmoUi.TEXT_SECONDARY)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = LizmoUi.rippleSurface(this@SearchActivity, 0, 10)
+            setOnClickListener { finish() }
+        }
+        bar.addView(backBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        clearBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_close)
+            setColorFilter(LizmoUi.TEXT_TERTIARY)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            visibility = View.GONE
+            setOnClickListener {
+                input.setText("")
+                songs.clear()
+                adapter.notifyDataSetChanged()
+                status.text = "Type a song or artist, or tap the mic to speak"
+            }
+        }
+
         input = EditText(this).apply {
-            hint = "Search any song or artist"
-            setHintTextColor(Color.parseColor("#88FFFFFF"))
-            setTextColor(Color.WHITE)
+            hint = "Search songs, artists, albums"
+            setHintTextColor(LizmoUi.TEXT_TERTIARY)
+            setTextColor(LizmoUi.TEXT_PRIMARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            background = null
             isSingleLine = true
+            setPadding(dp(6), dp(8), dp(6), dp(8))
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setOnEditorActionListener { _, id, _ ->
                 if (id == EditorInfo.IME_ACTION_SEARCH) {
@@ -81,24 +108,29 @@ class SearchActivity : Activity() {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(s: Editable?) {
+                    clearBtn.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                     if (silent) return
                     h.removeCallbacks(debounce)
-                    h.postDelayed(debounce, 450)
+                    h.postDelayed(debounce, 420)
                 }
             })
         }
         bar.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(Button(this).apply {
-            text = "\uD83C\uDFA4"
+        bar.addView(clearBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
+
+        val micBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_mic)
+            setColorFilter(LizmoUi.ACCENT)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = LizmoUi.rippleSurface(this@SearchActivity, LizmoUi.ACCENT_SOFT, 10)
             setOnClickListener { startVoice() }
-        })
+        }
+        bar.addView(micBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(4) })
+
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        status = TextView(this).apply {
-            setTextColor(Color.parseColor("#99FFFFFF"))
-            textSize = 12f
-            text = "Type a song, or tap the mic and say it"
-            setPadding(0, dp(8), 0, dp(8))
+        status = LizmoUi.tv(this, "Type a song or artist, or tap the mic to speak", 12f, LizmoUi.TEXT_SECONDARY).apply {
+            setPadding(dp(4), dp(12), dp(4), dp(8))
         }
         root.addView(status)
 
@@ -113,7 +145,6 @@ class SearchActivity : Activity() {
         root.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
-
         if (intent.getBooleanExtra(EXTRA_VOICE, false)) h.postDelayed({ startVoice() }, 250)
     }
 
@@ -126,13 +157,13 @@ class SearchActivity : Activity() {
         Catalog.search(query) { res ->
             if (id != searchId) return@search
             if (res == null) {
-                status.text = "Couldn't reach the music catalog. Check your internet."
+                status.text = "Couldn't reach catalog — check internet connection."
                 return@search
             }
             songs.clear()
             songs.addAll(res)
             adapter.notifyDataSetChanged()
-            status.text = if (res.isEmpty()) "No results" else "${res.size} results \u00B7 tap to play \u00B7 hold for a 30s preview"
+            status.text = if (res.isEmpty()) "No matching tracks" else "${res.size} results  •  Tap to play  •  Hold for preview"
             if (auto && res.isNotEmpty()) play(res[0])
         }
     }
@@ -142,12 +173,12 @@ class SearchActivity : Activity() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Prefs.voiceLang(this@SearchActivity))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a song or a command")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a song or command")
         }
         try {
             startActivityForResult(i, REQ_VOICE)
         } catch (e: Exception) {
-            status.text = "Voice search isn't available on this phone."
+            status.text = "Voice search unavailable on this device."
         }
     }
 
@@ -164,9 +195,10 @@ class SearchActivity : Activity() {
         h.removeCallbacks(debounce)
         silent = true
         input.setText(q)
+        input.setSelection(q.length)
         silent = false
-        status.text = "Heard: \"$said\""
-        runSearch(q, true) // voice = find it and play the best match
+        status.text = "Heard \"$said\""
+        runSearch(q, true)
     }
 
     // ---------- play ----------
@@ -174,14 +206,14 @@ class SearchActivity : Activity() {
         stopPreview()
         val q = (s.title + " " + s.artist).trim()
         if (Playback.play(this, s)) {
-            Toast.makeText(this, "Playing: $q", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Playing $q", Toast.LENGTH_SHORT).show()
             finish()
         } else {
-            status.text = "No music app can play from search. Hold a song for a 30s preview."
+            status.text = "No player available — long-press a result for a 30s preview."
         }
     }
 
-    // ---------- 30s preview (no music app needed) ----------
+    // ---------- 30s preview ----------
     private fun preview(s: Song) {
         if (s.preview.isBlank()) return
         stopPreview()
@@ -198,7 +230,7 @@ class SearchActivity : Activity() {
             mp.setOnCompletionListener { stopPreview() }
             mp.prepareAsync()
             preview = mp
-            status.text = "Preview: " + s.title
+            status.text = "Previewing ${s.title}"
         } catch (e: Exception) {
             preview = null
         }
@@ -219,7 +251,7 @@ class SearchActivity : Activity() {
 class ResultAdapter(private val ctx: Context, private val items: List<Song>) : BaseAdapter() {
     private class Holder(val art: ImageView, val title: TextView, val sub: TextView)
 
-    private fun dp(v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = LizmoUi.dp(ctx, v)
 
     override fun getCount(): Int = items.size
     override fun getItem(position: Int): Any = items[position]
@@ -231,20 +263,22 @@ class ResultAdapter(private val ctx: Context, private val items: List<Song>) : B
         if (convertView == null) {
             val art = ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(Color.parseColor("#22FFFFFF"))
+                setBackgroundColor(LizmoUi.SURFACE_ELEVATED)
+                clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, out: Outline) {
+                        out.setRoundRect(0, 0, view.width, view.height, dp(8).toFloat())
+                    }
+                }
             }
-            val title = TextView(ctx).apply {
-                setTextColor(Color.WHITE)
-                textSize = 15f
+            val title = LizmoUi.tv(ctx, "", 14f, LizmoUi.TEXT_PRIMARY, bold = true).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                setTypeface(typeface, Typeface.BOLD)
             }
-            val sub = TextView(ctx).apply {
-                setTextColor(Color.parseColor("#99FFFFFF"))
-                textSize = 12f
+            val sub = LizmoUi.tv(ctx, "", 12f, LizmoUi.TEXT_SECONDARY).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(2), 0, 0)
             }
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
@@ -254,8 +288,8 @@ class ResultAdapter(private val ctx: Context, private val items: List<Song>) : B
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
-                addView(art, LinearLayout.LayoutParams(dp(52), dp(52)))
+                setPadding(dp(4), dp(9), dp(4), dp(9))
+                addView(art, LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginStart = dp(12)
                 })

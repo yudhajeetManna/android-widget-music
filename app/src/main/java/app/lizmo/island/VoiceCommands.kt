@@ -203,92 +203,90 @@ object VoiceCommands {
         val t = normalize(raw)
         return when {
             // ── Playback ──────────────────────────────────────────────────────
-            pauseRe.matches(t)   -> { Playback.pause(ctx);   hud(ctx, "⏸ Paused");    "Paused" }
-            playRe.matches(t)    -> { Playback.resume(ctx);  hud(ctx, "▶ Playing");   "Playing" }
-            nextRe.matches(t)    -> { Playback.next(ctx);    hud(ctx, "⏭ Next");      "Next" }
-            prevRe.matches(t)    -> { Playback.prev(ctx);    hud(ctx, "⏮ Previous");  "Previous" }
-            restartRe.matches(t) -> { Playback.restart(ctx); hud(ctx, "↩ Restart");   "Restarting" }
-            stopRe.matches(t)    -> { Playback.stop(ctx);    hud(ctx, "⏹ Stopped");   "Stopped" }
+            pauseRe.matches(t)   -> { Playback.pause(ctx);   hud(ctx, "Paused");     "Paused" }
+            playRe.matches(t)    -> { Playback.resume(ctx);  hud(ctx, "Playing");    "Playing" }
+            nextRe.matches(t)    -> { Playback.next(ctx);    hud(ctx, "Next");       "Next" }
+            prevRe.matches(t)    -> { Playback.prev(ctx);    hud(ctx, "Previous");   "Previous" }
+            restartRe.matches(t) -> { Playback.restart(ctx); hud(ctx, "Restart");    "Restarting" }
+            stopRe.matches(t)    -> { Playback.stop(ctx);    hud(ctx, "Stopped");    "Stopped" }
 
             // ── Seeking ───────────────────────────────────────────────────────
             fwdRe.matches(t) -> {
                 val ms = parseTimeMs(t) ?: 30_000L
                 Playback.seek(ctx, ms)
-                val label = "⏩ +${formatTime(ms)}"
+                val label = "+${formatTime(ms)}"
                 hud(ctx, label); label
             }
             rwdRe.matches(t) -> {
                 val ms = parseTimeMs(t) ?: 15_000L
                 Playback.seek(ctx, -ms)
-                val label = "⏪ −${formatTime(ms)}"
+                val label = "-${formatTime(ms)}"
                 hud(ctx, label); label
             }
             jumpRe.matches(t) -> {
                 val ms = parseTimeMs(t) ?: 0L
                 Playback.controller(ctx)?.transportControls?.seekTo(ms)
-                val label = "⏩ → ${formatTime(ms)}"
+                val label = "Seek ${formatTime(ms)}"
                 hud(ctx, label); label
             }
 
             // ── Volume ────────────────────────────────────────────────────────
-            upRe.matches(t)    -> { stepVolume(ctx, true);  hud(ctx, "🔊 Louder");     "Volume up" }
-            downRe.matches(t)  -> { stepVolume(ctx, false); hud(ctx, "🔉 Quieter");    "Volume down" }
-            maxRe.matches(t)   -> { setVolumePct(ctx, 100); hud(ctx, "🔊 Max Volume"); "Volume max" }
-            muteRe.matches(t)  -> { mute(ctx, true);        hud(ctx, "🔇 Muted");      "Muted" }
-            unmuteRe.matches(t)-> { mute(ctx, false);       hud(ctx, "🔊 Unmuted");    "Unmuted" }
+            upRe.matches(t)    -> { stepVolume(ctx, true);  hud(ctx, "Volume +1");   "Volume up" }
+            downRe.matches(t)  -> { stepVolume(ctx, false); hud(ctx, "Volume -1");   "Volume down" }
+            maxRe.matches(t)   -> { setVolumePct(ctx, 100); hud(ctx, "Volume 100%"); "Volume max" }
+            muteRe.matches(t)  -> { mute(ctx, true);        hud(ctx, "Muted");       "Muted" }
+            unmuteRe.matches(t)-> { mute(ctx, false);       hud(ctx, "Unmuted");     "Unmuted" }
             setVolRe.matches(t)-> {
                 val match = setVolRe.matchEntire(t)!!
                 val n = match.groupValues[5].toInt().coerceIn(0, 100)
                 setVolumePct(ctx, n)
-                hud(ctx, "🔊 Volume $n%")
+                hud(ctx, "Volume $n%")
                 "Volume $n%"
             }
             volQueryRe.matches(t) -> {
                 val pct = Playback.volumePct(ctx)
-                val msg = if (pct != null) "Volume is $pct%" else "Can't read volume right now"
-                hud(ctx, "🔊 $msg"); msg
+                val msg = if (pct != null) "Volume $pct%" else "Volume unavailable"
+                hud(ctx, msg); msg
             }
 
             // ── Shuffle ───────────────────────────────────────────────────────
             shuffleOffRe.matches(t) -> {
                 Playback.setShuffle(ctx, false)
-                hud(ctx, "🔀 Shuffle off"); "Shuffle off"
+                hud(ctx, "Shuffle off"); "Shuffle off"
             }
             shuffleOnRe.matches(t)  -> {
                 Playback.setShuffle(ctx, true)
-                hud(ctx, "🔀 Shuffle on"); "Shuffle on"
+                hud(ctx, "Shuffle on"); "Shuffle on"
             }
 
             // ── Repeat ────────────────────────────────────────────────────────
             repeatAllRe.matches(t) -> {
                 Playback.setRepeat(ctx, Playback.REPEAT_MODE_ALL)
-                hud(ctx, "🔁 Repeat all"); "Repeat all"
+                hud(ctx, "Repeat all"); "Repeat all"
             }
             repeatOffRe.matches(t) -> {
                 Playback.setRepeat(ctx, Playback.REPEAT_MODE_NONE)
-                hud(ctx, "➡ Repeat off"); "Repeat off"
+                hud(ctx, "Repeat off"); "Repeat off"
             }
             repeatOneRe.matches(t) -> {
                 Playback.setRepeat(ctx, Playback.REPEAT_MODE_ONE)
-                hud(ctx, "🔂 Repeat one"); "Repeat this song"
+                hud(ctx, "Repeat one"); "Repeat this song"
             }
 
             // ── Like / Dislike ────────────────────────────────────────────────
             likeRe.matches(t) -> {
-                val ok = Playback.like(ctx)
-                val msg = if (ok) "❤ Liked!" else "❤ Liked"
-                hud(ctx, msg); msg
+                Playback.like(ctx)
+                hud(ctx, "Liked"); "Liked"
             }
             dislikeRe.matches(t) -> {
-                val ok = Playback.dislike(ctx)
-                val msg = if (ok) "👎 Disliked" else "👎 Disliked"
-                hud(ctx, msg); msg
+                Playback.dislike(ctx)
+                hud(ctx, "Disliked"); "Disliked"
             }
 
             // ── Info ──────────────────────────────────────────────────────────
             nowPlayingRe.matches(t) -> {
                 val info = Playback.nowPlaying(ctx) ?: "Nothing playing"
-                hud(ctx, "🎵 $info"); info
+                hud(ctx, info); info
             }
 
             // ── Song Search & Play ────────────────────────────────────────────
@@ -350,18 +348,19 @@ object VoiceCommands {
     private fun search(ctx: Context, raw: String): String {
         val q = Catalog.cleanVoice(raw)
         if (q.length < 2) return "Didn't catch that"
-        hud(ctx, "🔍 \"$q\"…")
+        hud(ctx, "Searching \"$q\"…")
         Catalog.search(q) { res ->
             val s = res?.firstOrNull()
+            val played = s != null && Playback.play(ctx, s)
             val msg = when {
-                res == null -> "Couldn't search — check internet"
+                res == null -> "Offline — search failed"
                 s == null   -> "No match for \"$q\""
-                Playback.play(ctx, s) -> "▶ " + s.title
-                else -> "No music app could play " + s.title
+                played      -> "Playing ${s.title}"
+                else        -> "No player for ${s.title}"
             }
             VoiceBus.say(ctx, msg)
-            if (s != null && Playback.play(ctx, s)) {
-                hud(ctx, "🎵 Playing: ${s.title}")
+            if (played && s != null) {
+                hud(ctx, "Playing ${s.title}")
             }
         }
         return "Searching \"$q\"…"

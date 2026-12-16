@@ -42,19 +42,20 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.10.${{ github.run_number }}
-          name: "Lizmo v0.10.${{ github.run_number }} - Signed Release"
+          tag_name: v0.11.${{ github.run_number }}
+          name: "Lizmo v0.11.${{ github.run_number }} - Signed Release"
           body: |
-            ## 🏝️ Lizmo v0.10.${{ github.run_number }}
+            ## Lizmo v0.11.${{ github.run_number }}
 
-            ### 🛡️ Signed & Safe Release
+            ### Signed & Safe Release
             This APK is built and signed with the official Lizmo release key.
             It is **not** a debug build — no test certificates, no Google Play Protect warnings.
 
-            ### 🌟 What's New in v0.10.0
-            - 🎙️ **Google-Assistant-Style 3-Phrase Voice Calibration (No Key Needed)**: Record `"Hello Lizmo"`, `"Lizmo play song"`, and `"Lizmo pause music"` to auto-calibrate your room noise threshold and personal wake aliases.
-            - 💤 **Smart Wake & Auto-Sleep**: Saying `"Hello Lizmo"` activates listening for ~6.5 seconds with a chime and automatically goes back to quiet standby if no command is spoken.
-            - ✨ **Smooth Auto-Scrolling Lyrics & Word-by-Word Synchronization**: Centered multi-line lyrics viewport with 60fps word-by-word karaoke sweep in both expanded island and collapsed pill.
+            ### What's New in v0.11.0
+            - **Native Fluent / Material Clean Pro Redesign**: Layered dark surfaces (`#0B0D11` / `#14171E`), subtle `1dp` hairline borders, crisp monochrome vector icons, and refined Dynamic Island controls/HUD across all screens.
+            - **Google-Assistant-Style 3-Phrase Voice Calibration**: Record `"Hello Lizmo"`, `"Lizmo play song"`, and `"Lizmo pause music"` with zero API keys needed to auto-tune your noise gate and personal wake aliases.
+            - **Standby Wake & Auto-Sleep**: `"Hello Lizmo"` wakes listening for 6.5s and returns to standby if quiet.
+            - **Smooth Auto-Scrolling Lyrics & Word-by-Word Synchronization**: Centered multi-line lyrics viewport with 60fps word-by-word karaoke sweep in both expanded island and collapsed pill.
             - 🎮 **Full Voice Media Controls**: 20+ hands-free voice commands:
               - ⏸ **Playback**: pause, resume, next, back/previous, restart (0:00), stop.
               - 🔀 **Shuffle**: shuffle on, shuffle off, toggle shuffle.

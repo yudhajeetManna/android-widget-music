@@ -93,7 +93,7 @@ class VoiceService : Service() {
     private val basicRestartRunnable = Runnable { listenBasic() }
     private val commandTimeout = Runnable {
         if (currentState == State.LISTENING_FOR_COMMAND) {
-            deactivateToStandby("\uD83D\uDCA4 Lizmo went to sleep")
+            deactivateToStandby("Standby")
         }
     }
 
@@ -334,7 +334,7 @@ class VoiceService : Service() {
         currentState = State.LISTENING_FOR_COMMAND
         armedUntil = SystemClock.elapsedRealtime() + ACTIVE_WINDOW_MS
         playChime()
-        VoiceBus.say(this, "\uD83C\uDF99\uFE0F Listening\u2026", ACTIVE_WINDOW_MS)
+        VoiceBus.say(this, "Listening\u2026", ACTIVE_WINDOW_MS)
         status("Active (6s) · Speak a command")
 
         // Inter-engine stabilization delay (250ms) to ensure mic hardware is released by Porcupine
@@ -348,7 +348,7 @@ class VoiceService : Service() {
         currentState = State.LISTENING_FOR_COMMAND
         armedUntil = SystemClock.elapsedRealtime() + ACTIVE_WINDOW_MS
         playChime()
-        VoiceBus.say(this, "\uD83C\uDF99\uFE0F Lizmo listening\u2026", ACTIVE_WINDOW_MS)
+        VoiceBus.say(this, "Listening\u2026", ACTIVE_WINDOW_MS)
         status("Active (6s) · Speak a command")
         resetRecognizer()
         h.removeCallbacks(commandTimeout)
@@ -610,7 +610,7 @@ class VoiceService : Service() {
                     return
                 }
                 val msg = if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH)
-                    "\uD83D\uDCA4 Lizmo went to sleep" else speechErrorName(error)
+                    "Standby" else speechErrorName(error)
                 deactivateToStandby(msg)
                 return
             }
@@ -641,7 +641,7 @@ class VoiceService : Service() {
                     if (SystemClock.elapsedRealtime() + 1200L < armedUntil) {
                         h.postDelayed({ listenForOneCommand() }, 120L)
                     } else {
-                        deactivateToStandby("\uD83D\uDCA4 Lizmo went to sleep")
+                        deactivateToStandby("Standby")
                     }
                 } else {
                     currentState = State.EXECUTING_COMMAND

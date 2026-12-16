@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -18,23 +17,23 @@ import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.max
 
 /**
- * Google-Assistant-style 3-phrase voice setup and calibration:
+ * Fluent / Material Clean 3-phrase voice setup and calibration:
  *  1) "Hello Lizmo"
  *  2) "Lizmo play song"
  *  3) "Lizmo pause music"
  * Works 100% on-device using Android's SpeechRecognizer + RMS profiling (no API key needed),
  * learning personalized wake aliases and calibrating the ambient-noise / voice threshold.
- * If a Picovoice AccessKey is also configured, optionally lets the user train Eagle speaker lock.
  */
 class EnrollActivity : Activity() {
 
@@ -44,31 +43,35 @@ class EnrollActivity : Activity() {
     private var step = 0
     private var calibrated = false
 
-    // Calibration measurements collected across the 3 spoken samples
     private val quietRmsSamples = ArrayList<Float>()
     private val speechRmsSamples = ArrayList<Float>()
     private val learnedAliases = LinkedHashSet<String>()
     private var stepHeardSpeech = false
     private var stepRmsAll = ArrayList<Float>()
 
-    // Optional Picovoice Eagle speaker lock state (only used when user has an AccessKey and taps it)
     private var profiler: EagleProfiler? = null
     private var eagleRecording = false
     private var eagleTakes = 0
     private var eaglePct = 0f
 
+    private val stepNodes = ArrayList<TextView>()
+    private val stepConnectors = ArrayList<View>()
+    private lateinit var micCircle: LinearLayout
+    private lateinit var micIcon: ImageView
     private lateinit var stepTv: TextView
     private lateinit var promptTv: TextView
+    private lateinit var hintTv: TextView
     private lateinit var vuContainer: FrameLayout
     private lateinit var vuBar: FrameLayout
     private lateinit var progressTv: TextView
     private lateinit var progressBar: FrameLayout
     private lateinit var progressFill: FrameLayout
     private lateinit var statusTv: TextView
-    private lateinit var recordBtn: Button
-    private lateinit var retryBtn: Button
-    private lateinit var deleteBtn: Button
-    private lateinit var eagleBtn: Button
+    private lateinit var recordBtn: LinearLayout
+    private lateinit var recordBtnLabel: TextView
+    private lateinit var retryBtn: LinearLayout
+    private lateinit var deleteBtn: LinearLayout
+    private lateinit var eagleBtn: LinearLayout
     private lateinit var strictnessContainer: LinearLayout
 
     private val prompts = listOf(
@@ -78,236 +81,244 @@ class EnrollActivity : Activity() {
     )
 
     private val hints = listOf(
-        "Say it in your normal speaking voice",
-        "Speak naturally as if playing music",
-        "One final phrase to calibrate your voice"
+        "Speak in your normal conversational tone",
+        "Speak naturally as if starting playback",
+        "Final sample to lock in your voice gate"
     )
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = LizmoUi.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LizmoUi.applySystemBars(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.parseColor("#0B0B0F"))
-            setPadding(dp(20), dp(36), dp(20), dp(32))
+            setBackgroundColor(LizmoUi.BG)
+            setPadding(dp(20), dp(16), dp(20), dp(32))
         }
 
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0B0F"))
+            setBackgroundColor(LizmoUi.BG)
             addView(root)
         }
 
-        fun tv(size: Float, bold: Boolean = false, a: Float = 1f, color: Int = Color.WHITE) = TextView(this).apply {
-            setTextColor(color)
-            textSize = size
-            alpha = a
-            gravity = Gravity.CENTER
-            if (bold) setTypeface(typeface, Typeface.BOLD)
+        // Top app bar
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(16))
         }
-
-        root.addView(tv(24f, bold = true).also {
-            it.text = "\uD83C\uDFA4  Voice Match & Calibration"
-            it.setPadding(0, 0, 0, dp(8))
-        })
-
-        root.addView(tv(13f, a = 0.72f).also {
-            it.text = "Speak 3 quick phrases so Lizmo learns how you say \"Hello Lizmo\" and calibrates to your voice & room noise. Saying \"Hello Lizmo\" wakes Lizmo for ~6 seconds, then auto-sleeps if quiet."
-            it.setPadding(0, 0, 0, dp(22))
-        })
-
-        stepTv = tv(13f, bold = true, color = Color.parseColor("#C4B5FD")).also {
-            it.setPadding(0, 0, 0, dp(8))
+        val backBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_back)
+            setColorFilter(LizmoUi.TEXT_PRIMARY)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = LizmoUi.rippleSurface(this@EnrollActivity, LizmoUi.SURFACE, 10, LizmoUi.STROKE_SUBTLE)
+            setOnClickListener { finish() }
         }
-        root.addView(stepTv)
+        topBar.addView(backBtn, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) })
+        topBar.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LizmoUi.tv(this@EnrollActivity, "Voice Calibration", 19f, LizmoUi.TEXT_PRIMARY, bold = true))
+            addView(LizmoUi.tv(this@EnrollActivity, "3-phrase wake match & noise gate", 12f, LizmoUi.TEXT_SECONDARY))
+        })
+        root.addView(topBar)
 
-        promptTv = tv(21f, bold = true).also {
-            it.setPadding(dp(16), dp(18), dp(16), dp(18))
-            it.background = GradientDrawable().apply {
-                setColor(Color.parseColor("#151522"))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.parseColor("#337C5CFC"))
+        // 3-step stepper bar
+        val stepper = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(4), dp(12), dp(18))
+        }
+        for (i in 0 until prompts.size) {
+            val node = TextView(this).apply {
+                text = "${i + 1}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            stepNodes.add(node)
+            stepper.addView(node, LinearLayout.LayoutParams(dp(28), dp(28)))
+            if (i < prompts.lastIndex) {
+                val line = View(this)
+                stepConnectors.add(line)
+                stepper.addView(line, LinearLayout.LayoutParams(0, dp(2), 1f).apply {
+                    setMargins(dp(8), 0, dp(8), 0)
+                })
             }
         }
-        root.addView(promptTv, LinearLayout.LayoutParams(
+        root.addView(stepper)
+
+        // Elevated prompt card
+        val promptCard = LizmoUi.card(this, 20) {
+            gravity = Gravity.CENTER_HORIZONTAL
+
+            micCircle = LinearLayout(this@EnrollActivity).apply {
+                gravity = Gravity.CENTER
+                background = LizmoUi.roundedBg(LizmoUi.ACCENT_SOFT, 26, LizmoUi.ACCENT_STROKE, 1, this@EnrollActivity)
+                micIcon = LizmoUi.icon(this@EnrollActivity, R.drawable.ic_mic, 22, LizmoUi.ACCENT)
+                addView(micIcon)
+            }
+            addView(micCircle, LinearLayout.LayoutParams(dp(52), dp(52)).apply { bottomMargin = dp(14) })
+
+            stepTv = LizmoUi.tv(this@EnrollActivity, "", 11f, LizmoUi.TEXT_TERTIARY, bold = true, gravity = Gravity.CENTER).apply {
+                letterSpacing = 0.08f
+                setPadding(0, 0, 0, dp(6))
+            }
+            addView(stepTv)
+
+            promptTv = LizmoUi.tv(this@EnrollActivity, "", 22f, LizmoUi.TEXT_PRIMARY, bold = true, gravity = Gravity.CENTER).apply {
+                setPadding(0, 0, 0, dp(6))
+            }
+            addView(promptTv)
+
+            hintTv = LizmoUi.tv(this@EnrollActivity, "", 13f, LizmoUi.TEXT_SECONDARY, gravity = Gravity.CENTER)
+            addView(hintTv)
+        }
+        root.addView(promptCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(16) })
 
-        // Live VU Meter
-        vuContainer = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1AFFFFFF"))
-                cornerRadius = dp(8).toFloat()
+        // Telemetry & meters card
+        val meterCard = LizmoUi.card(this, 16) {
+            addView(LizmoUi.tv(this@EnrollActivity, "Input Level", 12f, LizmoUi.TEXT_SECONDARY, bold = true).apply {
+                setPadding(0, 0, 0, dp(6))
+            })
+            vuContainer = FrameLayout(this@EnrollActivity).apply {
+                background = LizmoUi.roundedBg(LizmoUi.SURFACE_ELEVATED, 4, 0, 0, this@EnrollActivity)
             }
-        }
-        vuBar = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#22C55E"))
-                cornerRadius = dp(8).toFloat()
+            vuBar = FrameLayout(this@EnrollActivity).apply {
+                background = LizmoUi.roundedBg(LizmoUi.GREEN, 4, 0, 0, this@EnrollActivity)
             }
-        }
-        vuContainer.addView(vuBar, FrameLayout.LayoutParams(dp(4), FrameLayout.LayoutParams.MATCH_PARENT))
-        root.addView(vuContainer, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(10)
-        ).apply { bottomMargin = dp(14) })
+            vuContainer.addView(vuBar, FrameLayout.LayoutParams(dp(4), FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(vuContainer, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(6)
+            ).apply { bottomMargin = dp(14) })
 
-        // Calibration Progress Bar
-        progressBar = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1AFFFFFF"))
-                cornerRadius = dp(8).toFloat()
+            progressTv = LizmoUi.tv(this@EnrollActivity, "Calibration: 0%", 12f, LizmoUi.TEXT_SECONDARY, bold = true).apply {
+                setPadding(0, 0, 0, dp(6))
             }
-        }
-        progressFill = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#7C5CFC"))
-                cornerRadius = dp(8).toFloat()
-            }
-        }
-        progressBar.addView(progressFill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.addView(progressBar, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(12)
-        ).apply { bottomMargin = dp(8) })
+            addView(progressTv)
 
-        progressTv = tv(14f, bold = true, a = 0.9f)
-        root.addView(progressTv)
+            progressBar = FrameLayout(this@EnrollActivity).apply {
+                background = LizmoUi.roundedBg(LizmoUi.SURFACE_ELEVATED, 4, 0, 0, this@EnrollActivity)
+            }
+            progressFill = FrameLayout(this@EnrollActivity).apply {
+                background = LizmoUi.roundedBg(LizmoUi.ACCENT, 4, 0, 0, this@EnrollActivity)
+            }
+            progressBar.addView(progressFill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(progressBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(6)
+            ).apply { bottomMargin = dp(12) })
 
-        statusTv = tv(13f, a = 0.85f, color = Color.parseColor("#E0E0E0")).also {
-            it.setPadding(0, dp(10), 0, dp(18))
+            statusTv = LizmoUi.tv(
+                this@EnrollActivity,
+                "Say \"Hello Lizmo\" anytime once calibrated. Lizmo listens for 6.5s, then returns to standby.",
+                12f,
+                LizmoUi.TEXT_SECONDARY
+            )
+            addView(statusTv)
         }
-        root.addView(statusTv)
+        root.addView(meterCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(16) })
 
-        // Primary Record / Done Button
-        recordBtn = Button(this).apply {
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#7C5CFC"))
-                cornerRadius = dp(12).toFloat()
-            }
-            setPadding(dp(20), dp(14), dp(20), dp(14))
-            setOnClickListener {
-                if (calibrated) finish() else startStep()
-            }
+        // Primary CTA button
+        recordBtnLabel = LizmoUi.tv(this, "Start Voice Setup", 14f, Color.WHITE, bold = true, gravity = Gravity.CENTER)
+        recordBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = LizmoUi.rippleSurface(this@EnrollActivity, LizmoUi.ACCENT, 12)
+            addView(LizmoUi.icon(this@EnrollActivity, R.drawable.ic_mic, 18, Color.WHITE).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
+            })
+            addView(recordBtnLabel)
+            setOnClickListener { if (calibrated) finish() else startStep() }
         }
         root.addView(recordBtn, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
-        // Retry Current Step / Restart Button
-        retryBtn = Button(this).apply {
-            text = "\u21BA  Restart Calibration"
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(Color.parseColor("#C4B5FD"))
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1), Color.parseColor("#337C5CFC"))
-                cornerRadius = dp(10).toFloat()
-            }
-            visibility = View.GONE
-            setOnClickListener {
-                resetCalibrationSession()
-                startStep()
-            }
-        }
+        retryBtn = LizmoUi.secondaryButton(this, "Restart Calibration", R.drawable.ic_sliders) {
+            resetCalibrationSession()
+            startStep()
+        }.apply { visibility = View.GONE }
         root.addView(retryBtn, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
-        // Optional Picovoice Eagle Speaker Lock (only shown when Picovoice key is configured)
+        // Optional Picovoice Eagle speaker lock
         val hasPicoKey = Prefs.picoKey(this).isNotBlank()
-        eagleBtn = Button(this).apply {
-            text = "\u26A1  Also Train Eagle Speaker Lock (Picovoice)"
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(Color.parseColor("#EC4899"))
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1), Color.parseColor("#55EC4899"))
-                cornerRadius = dp(10).toFloat()
-            }
+        eagleBtn = LizmoUi.secondaryButton(
+            this,
+            "Train Eagle Speaker Lock (Optional)",
+            R.drawable.ic_shield,
+            LizmoUi.INFO,
+            LizmoUi.SURFACE,
+            LizmoUi.STROKE
+        ) { recordEagleTake() }.apply {
             visibility = if (hasPicoKey) View.VISIBLE else View.GONE
-            setOnClickListener { recordEagleTake() }
         }
         root.addView(eagleBtn, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
-        strictnessContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
+        strictnessContainer = LizmoUi.card(this, 14) {
             visibility = if (hasPicoKey) View.VISIBLE else View.GONE
-        }
-        val strictTitle = tv(13f, bold = true).apply {
-            text = "Speaker Lock Strictness:"
-            gravity = Gravity.START
-            setPadding(0, 0, 0, dp(6))
-        }
-        strictnessContainer.addView(strictTitle)
-        val strictRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        listOf("Relaxed", "Balanced", "Strict").forEachIndexed { idx, name ->
-            val cur = Prefs.lockLevel(this)
-            val btn = Button(this).apply {
-                text = name
-                isAllCaps = false
-                textSize = 12f
-                setTextColor(if (cur == idx) Color.WHITE else Color.parseColor("#99FFFFFF"))
-                background = GradientDrawable().apply {
-                    setColor(if (cur == idx) Color.parseColor("#337C5CFC") else Color.parseColor("#0DFFFFFF"))
-                    cornerRadius = dp(8).toFloat()
-                    setStroke(dp(1), if (cur == idx) Color.parseColor("#7C5CFC") else Color.parseColor("#22FFFFFF"))
-                }
-                setOnClickListener {
-                    Prefs.setLockLevel(this@EnrollActivity, idx)
-                    refreshStrictness(strictRow)
-                }
-            }
-            strictRow.addView(btn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+            addView(LizmoUi.tv(this@EnrollActivity, "Speaker Lock Strictness", 12f, LizmoUi.TEXT_SECONDARY, bold = true).apply {
+                setPadding(0, 0, 0, dp(8))
             })
-        }
-        strictnessContainer.addView(strictRow)
-        root.addView(strictnessContainer)
-
-        // Delete / Reset Calibration button
-        val hasSaved = Prefs.voiceCalibrated(this) || VoiceService.voiceProfileFile(this).exists()
-        deleteBtn = Button(this).apply {
-            text = "\uD83D\uDDD1\uFE0F  Reset Saved Voice Calibration"
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(Color.parseColor("#EF4444"))
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1), Color.parseColor("#44EF4444"))
-                cornerRadius = dp(10).toFloat()
+            val strictRow = LinearLayout(this@EnrollActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
             }
-            visibility = if (hasSaved) View.VISIBLE else View.GONE
-            setOnClickListener { resetSavedCalibration() }
+            listOf("Relaxed", "Balanced", "Strict").forEachIndexed { idx, name ->
+                val cur = Prefs.lockLevel(this@EnrollActivity)
+                val sel = cur == idx
+                val b = TextView(this@EnrollActivity).apply {
+                    text = name
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    setTextColor(if (sel) LizmoUi.TEXT_PRIMARY else LizmoUi.TEXT_SECONDARY)
+                    background = LizmoUi.roundedBg(
+                        if (sel) LizmoUi.ACCENT_SOFT else LizmoUi.SURFACE_ELEVATED,
+                        8,
+                        if (sel) LizmoUi.ACCENT_STROKE else LizmoUi.STROKE_SUBTLE,
+                        1,
+                        this@EnrollActivity
+                    )
+                    setOnClickListener {
+                        Prefs.setLockLevel(this@EnrollActivity, idx)
+                        refreshStrictness(strictRow)
+                    }
+                }
+                strictRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                })
+            }
+            addView(strictRow)
         }
-        root.addView(deleteBtn, LinearLayout.LayoutParams(
+        root.addView(strictnessContainer, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
-        val closeBtn = Button(this).apply {
-            text = "Close"
-            isAllCaps = false
-            textSize = 13f
-            setTextColor(Color.parseColor("#99FFFFFF"))
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                cornerRadius = dp(10).toFloat()
-            }
-            setOnClickListener { finish() }
+        val hasSaved = Prefs.voiceCalibrated(this) || VoiceService.voiceProfileFile(this).exists()
+        deleteBtn = LizmoUi.secondaryButton(
+            this,
+            "Reset Saved Calibration",
+            null,
+            LizmoUi.RED,
+            LizmoUi.RED_SOFT,
+            Color.parseColor("#33F87171")
+        ) { resetSavedCalibration() }.apply {
+            visibility = if (hasSaved) View.VISIBLE else View.GONE
         }
-        root.addView(closeBtn, LinearLayout.LayoutParams(
+        root.addView(deleteBtn, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
@@ -315,16 +326,43 @@ class EnrollActivity : Activity() {
         refreshStepUi()
     }
 
+    private fun refreshStepper() {
+        for (i in stepNodes.indices) {
+            val node = stepNodes[i]
+            when {
+                calibrated || i < step -> {
+                    node.setTextColor(Color.BLACK)
+                    node.background = LizmoUi.roundedBg(LizmoUi.GREEN, 14, 0, 0, this)
+                }
+                i == step -> {
+                    node.setTextColor(Color.WHITE)
+                    node.background = LizmoUi.roundedBg(LizmoUi.ACCENT, 14, 0, 0, this)
+                }
+                else -> {
+                    node.setTextColor(LizmoUi.TEXT_TERTIARY)
+                    node.background = LizmoUi.roundedBg(LizmoUi.SURFACE_ELEVATED, 14, LizmoUi.STROKE, 1, this)
+                }
+            }
+        }
+        for (i in stepConnectors.indices) {
+            val done = calibrated || i < step
+            stepConnectors[i].setBackgroundColor(if (done) LizmoUi.GREEN else LizmoUi.STROKE)
+        }
+    }
+
     private fun refreshStrictness(row: LinearLayout) {
         val cur = Prefs.lockLevel(this)
         for (i in 0 until row.childCount) {
-            val b = row.getChildAt(i) as? Button ?: continue
+            val b = row.getChildAt(i) as? TextView ?: continue
             val sel = (i == cur)
-            b.setTextColor(if (sel) Color.WHITE else Color.parseColor("#99FFFFFF"))
-            (b.background as? GradientDrawable)?.apply {
-                setColor(if (sel) Color.parseColor("#337C5CFC") else Color.parseColor("#0DFFFFFF"))
-                setStroke(dp(1), if (sel) Color.parseColor("#7C5CFC") else Color.parseColor("#22FFFFFF"))
-            }
+            b.setTextColor(if (sel) LizmoUi.TEXT_PRIMARY else LizmoUi.TEXT_SECONDARY)
+            b.background = LizmoUi.roundedBg(
+                if (sel) LizmoUi.ACCENT_SOFT else LizmoUi.SURFACE_ELEVATED,
+                8,
+                if (sel) LizmoUi.ACCENT_STROKE else LizmoUi.STROKE_SUBTLE,
+                1,
+                this
+            )
         }
     }
 
@@ -342,23 +380,38 @@ class EnrollActivity : Activity() {
         runOnUiThread {
             val pct = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
             val color = when {
-                pct < 0.4f -> Color.parseColor("#22C55E")
-                pct < 0.75f -> Color.parseColor("#F59E0B")
-                else -> Color.parseColor("#EF4444")
+                pct < 0.45f -> LizmoUi.GREEN
+                pct < 0.78f -> LizmoUi.AMBER
+                else -> LizmoUi.RED
             }
-            (vuBar.background as? GradientDrawable)?.setColor(color)
+            vuBar.background = LizmoUi.roundedBg(color, 4, 0, 0, this)
             val w = (vuContainer.width * pct).toInt().coerceAtLeast(dp(4))
             vuBar.layoutParams = FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.MATCH_PARENT)
         }
     }
 
+    private fun setMicActiveStyle(active: Boolean) {
+        micCircle.background = LizmoUi.roundedBg(
+            if (active) LizmoUi.GREEN_SOFT else LizmoUi.ACCENT_SOFT,
+            26,
+            if (active) LizmoUi.GREEN else LizmoUi.ACCENT_STROKE,
+            1,
+            this
+        )
+        micIcon.setColorFilter(if (active) LizmoUi.GREEN else LizmoUi.ACCENT)
+    }
+
     private fun refreshStepUi() {
         val idx = step.coerceIn(0, prompts.lastIndex)
-        stepTv.text = "Phrase ${idx + 1} of ${prompts.size}"
-        promptTv.text = "Say clearly:\n${prompts[idx]}\n\n${hints[idx]}"
+        stepTv.text = "PHRASE ${idx + 1} OF ${prompts.size}"
+        promptTv.text = prompts[idx]
+        hintTv.text = hints[idx]
         updateProgress((step * 100) / prompts.size)
-        recordBtn.text = if (step == 0) "\uD83C\uDFA4  Start Voice Setup" else "\uD83C\uDFA4  Record Phrase ${step + 1}"
+        recordBtnLabel.text = if (step == 0) "Start Voice Setup" else "Record Phrase ${step + 1}"
         recordBtn.isEnabled = !recording
+        recordBtn.alpha = if (!recording) 1f else 0.6f
+        setMicActiveStyle(recording)
+        refreshStepper()
     }
 
     private fun resetCalibrationSession() {
@@ -371,7 +424,7 @@ class EnrollActivity : Activity() {
         speechRmsSamples.clear()
         learnedAliases.clear()
         updateVu(-2f)
-        statusTv.text = "Tap Start to speak the 3 calibration phrases."
+        statusTv.text = "Tap Start Voice Setup to speak the 3 calibration phrases."
         refreshStepUi()
     }
 
@@ -398,11 +451,10 @@ class EnrollActivity : Activity() {
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            statusTv.text = "\u26A0 No Android speech recognizer is available on this device."
+            statusTv.text = "No Android speech recognizer is available on this device."
             return
         }
 
-        // Release mic from background VoiceService cleanly
         VoiceService.stop(this)
         h.removeCallbacksAndMessages(null)
         h.postDelayed({ beginListeningStep() }, 200L)
@@ -415,15 +467,17 @@ class EnrollActivity : Activity() {
         stepRmsAll.clear()
         recording = true
         recordBtn.isEnabled = false
+        recordBtn.alpha = 0.6f
+        setMicActiveStyle(true)
         retryBtn.visibility = View.VISIBLE
-        statusTv.text = "\uD83C\uDF99\uFE0F Listening\u2026 speak ${prompts[step]} now"
+        statusTv.text = "Listening — speak ${prompts[step]} clearly"
 
         try {
             val r = SpeechRecognizer.createSpeechRecognizer(this)
             rec = r
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    statusTv.text = "\uD83C\uDF99\uFE0F Mic open — say ${prompts[step]}"
+                    statusTv.text = "Microphone active — say ${prompts[step]}"
                 }
 
                 override fun onBeginningOfSpeech() {
@@ -437,23 +491,16 @@ class EnrollActivity : Activity() {
                 override fun onRmsChanged(rmsdB: Float) {
                     updateVu(rmsdB)
                     stepRmsAll.add(rmsdB)
-                    if (!stepHeardSpeech) {
-                        quietRmsSamples.add(rmsdB)
-                    } else {
-                        speechRmsSamples.add(rmsdB)
-                    }
+                    if (!stepHeardSpeech) quietRmsSamples.add(rmsdB) else speechRmsSamples.add(rmsdB)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
                     val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!p.isNullOrBlank()) {
-                        statusTv.text = "Hearing: \"$p\""
-                    }
+                    if (!p.isNullOrBlank()) statusTv.text = "Hearing: \"$p\""
                 }
 
                 override fun onError(error: Int) {
                     recording = false
-                    recordBtn.isEnabled = true
                     updateVu(-2f)
                     val msg = if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH) {
                         "Didn't catch that — tap Record to retry phrase ${step + 1}."
@@ -483,20 +530,18 @@ class EnrollActivity : Activity() {
             r.startListening(intent)
         } catch (e: Exception) {
             recording = false
-            recordBtn.isEnabled = true
+            refreshStepUi()
             statusTv.text = "Couldn't start speech recognizer: ${e.message ?: e.javaClass.simpleName}"
         }
     }
 
     private fun handleStepResult(candidates: List<String>) {
         if (candidates.isEmpty()) {
-            recordBtn.isEnabled = true
             statusTv.text = "Nothing heard — tap Record to try phrase ${step + 1} again."
             refreshStepUi()
             return
         }
 
-        // If onBeginningOfSpeech never fired, infer quiet vs speech split from sorted RMS readings
         if (stepRmsAll.isNotEmpty() && speechRmsSamples.isEmpty()) {
             val sorted = stepRmsAll.sorted()
             val split = (sorted.size * 0.35).toInt().coerceAtLeast(1)
@@ -506,8 +551,7 @@ class EnrollActivity : Activity() {
 
         val wakeCsv = Prefs.wake(this)
         if (!WakeWord.isCalibrationAcceptable(candidates, step, wakeCsv)) {
-            recordBtn.isEnabled = true
-            statusTv.text = "Heard \"${candidates[0]}\" — please say ${prompts[step]} clearly and tap Record."
+            statusTv.text = "Heard \"${candidates[0]}\" — please say ${prompts[step]} clearly."
             refreshStepUi()
             return
         }
@@ -523,25 +567,30 @@ class EnrollActivity : Activity() {
         step++
         if (step < prompts.size) {
             updateProgress((step * 100) / prompts.size)
-            statusTv.text = "\u2713 Captured \"$heard\"! Preparing phrase ${step + 1}\u2026"
+            statusTv.text = "Captured \"$heard\" — preparing phrase ${step + 1}"
             refreshStepUi()
             recordBtn.isEnabled = false
-            h.postDelayed({ startStep() }, 1100L)
+            recordBtn.alpha = 0.6f
+            h.postDelayed({ startStep() }, 1050L)
         } else {
             runCalibrationAnimation()
         }
     }
 
     private fun runCalibrationAnimation() {
-        stepTv.text = "Calibrating Your Voice\u2026"
-        promptTv.text = "Analyzing ambient noise floor, speaking volume, and your \"Hello Lizmo\" profile\u2026"
-        statusTv.text = "Almost ready\u2026"
+        stepTv.text = "CALIBRATING"
+        promptTv.text = "Building Voice Profile"
+        hintTv.text = "Computing noise floor, speech gate, and personal wake aliases"
+        statusTv.text = "Finishing calibration…"
         recordBtn.isEnabled = false
-        updateProgress(82, "Calibrating: 82%")
+        recordBtn.alpha = 0.6f
+        setMicActiveStyle(false)
+        refreshStepper()
+        updateProgress(84, "Calibration: 84%")
         h.postDelayed({
-            updateProgress(94, "Calibrating: 94%")
-            h.postDelayed({ saveCalibratedProfile() }, 450L)
-        }, 450L)
+            updateProgress(95, "Calibration: 95%")
+            h.postDelayed({ saveCalibratedProfile() }, 400L)
+        }, 400L)
     }
 
     private fun saveCalibratedProfile() {
@@ -575,18 +624,23 @@ class EnrollActivity : Activity() {
         Prefs.setVoiceOn(this, true)
 
         calibrated = true
-        stepTv.text = "\u2705 Voice Calibration Complete"
-        promptTv.text = "Say \"Hello Lizmo\" anytime!\n\nLizmo wakes for ~6 seconds to hear your command, then auto-sleeps if you stay quiet."
-        updateProgress(100, "Voice Profile: 100% Calibrated")
-        statusTv.text = "Noise: %.1f dB  •  Voice: %.1f dB  •  Gate: %.1f dB\nAliases: %s"
+        stepTv.text = "CALIBRATION COMPLETE"
+        promptTv.text = "Ready for \"Hello Lizmo\""
+        hintTv.text = "Wakes for 6.5 seconds on command, then returns to standby automatically."
+        updateProgress(100, "Calibration: 100%")
+        statusTv.text = "Noise %.1f dB  •  Voice %.1f dB  •  Gate %.1f dB\nAliases: %s"
             .format(noiseDb, speechDb, thresholdDb, finalWake)
-        recordBtn.text = "\u2713 Done — Start Listening"
+        recordBtnLabel.text = "Done"
         recordBtn.isEnabled = true
+        recordBtn.alpha = 1f
+        recordBtn.background = LizmoUi.rippleSurface(this, LizmoUi.GREEN, 12)
+        micCircle.background = LizmoUi.roundedBg(LizmoUi.GREEN_SOFT, 26, LizmoUi.GREEN, 1, this)
+        micIcon.setImageResource(R.drawable.ic_check)
+        micIcon.setColorFilter(LizmoUi.GREEN)
         retryBtn.visibility = View.VISIBLE
         deleteBtn.visibility = View.VISIBLE
+        refreshStepper()
     }
-
-    // ── Optional Picovoice Eagle Speaker Lock ──
 
     private fun resetCurrentProfiler() {
         try { profiler?.delete() } catch (e: Exception) {}
@@ -601,7 +655,7 @@ class EnrollActivity : Activity() {
         }
         val key = Prefs.picoKey(this).trim()
         if (key.isEmpty()) {
-            statusTv.text = "\u26A0 Add a Picovoice AccessKey in Settings to use Eagle speaker lock."
+            statusTv.text = "Add a Picovoice AccessKey in Settings to use Eagle speaker lock."
             return
         }
 
@@ -618,7 +672,8 @@ class EnrollActivity : Activity() {
         val prof = profiler ?: return
         eagleRecording = true
         eagleBtn.isEnabled = false
-        statusTv.text = "\uD83C\uDF99\uFE0F Eagle Speaker Sample ${eagleTakes + 1} — speak naturally for ~6s\u2026"
+        eagleBtn.alpha = 0.6f
+        statusTv.text = "Eagle sample ${eagleTakes + 1} — speak naturally for ~6s…"
 
         Thread {
             var result = eaglePct
@@ -659,6 +714,7 @@ class EnrollActivity : Activity() {
             h.post {
                 eagleRecording = false
                 eagleBtn.isEnabled = true
+                eagleBtn.alpha = 1f
                 if (err != null) {
                     statusTv.text = "Eagle recording failed: $err"
                 } else {
@@ -670,12 +726,12 @@ class EnrollActivity : Activity() {
                             VoiceService.voiceProfileFile(this).writeBytes(p.bytes)
                             Prefs.setLock(this, true)
                             deleteBtn.visibility = View.VISIBLE
-                            statusTv.text = "\u2705 Eagle Speaker Lock saved! Lizmo will only respond to your voice."
+                            statusTv.text = "Eagle Speaker Lock saved. Lizmo will only respond to your voice."
                         } catch (e: Exception) {
                             statusTv.text = "Couldn't save Eagle profile: " + (e.message ?: e.javaClass.simpleName)
                         }
                     } else {
-                        statusTv.text = "Eagle progress ${result.toInt()}% — tap Eagle button again to add another sample."
+                        statusTv.text = "Eagle progress ${result.toInt()}% — tap Eagle button again for another sample."
                     }
                 }
             }
@@ -693,6 +749,8 @@ class EnrollActivity : Activity() {
             eagleTakes = 0
             eaglePct = 0f
             deleteBtn.visibility = View.GONE
+            micIcon.setImageResource(R.drawable.ic_mic)
+            recordBtn.background = LizmoUi.rippleSurface(this, LizmoUi.ACCENT, 12)
             resetCalibrationSession()
             statusTv.text = "Saved voice calibration reset to defaults."
         } catch (e: Exception) {

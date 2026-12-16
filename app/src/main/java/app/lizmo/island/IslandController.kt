@@ -178,52 +178,64 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
 
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(6) })
 
-        // controls: [EN/ORIG chip][prev][play][next][search][theme chip]
+        // controls: [ORIG/EN chip][prev][play][next][search][theme chip]
         controls.orientation = LinearLayout.HORIZONTAL
         controls.gravity = Gravity.CENTER_VERTICAL
-        modeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        controls.setPadding(0, dp(4), 0, dp(2))
+
+        modeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         modeTv.setTypeface(modeTv.typeface, Typeface.BOLD)
-        modeTv.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        modeTv.setPadding(dp(4), dp(12), dp(8), dp(12))
+        modeTv.gravity = Gravity.CENTER
+        modeTv.setPadding(dp(10), dp(5), dp(10), dp(5))
         modeTv.setOnClickListener { toggleMode(); touch() }
         modeTv.setOnLongClickListener { cycleSongLang(); touch(); true }
-        controls.addView(modeTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        prevBtn.setImageResource(android.R.drawable.ic_media_previous)
-        playBtn.setImageResource(android.R.drawable.ic_media_pause)
-        nextBtn.setImageResource(android.R.drawable.ic_media_next)
-        searchBtn.setImageResource(android.R.drawable.ic_menu_search)
+        val modeWrap = LinearLayout(ctx).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            addView(modeTv)
+        }
+        controls.addView(modeWrap, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        prevBtn.setImageResource(R.drawable.ic_prev)
+        playBtn.setImageResource(R.drawable.ic_pause)
+        nextBtn.setImageResource(R.drawable.ic_next)
+        searchBtn.setImageResource(R.drawable.ic_search)
         for (b in listOf(prevBtn, playBtn, nextBtn, searchBtn)) {
-            b.setPadding(dp(10), dp(10), dp(10), dp(10))
-            controls.addView(b, LinearLayout.LayoutParams(dp(48), dp(48)))
+            b.setPadding(dp(11), dp(11), dp(11), dp(11))
+            controls.addView(b, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
         prevBtn.setOnClickListener { tracker.prev(); touch() }
         playBtn.setOnClickListener { tracker.toggle(); touch() }
         nextBtn.setOnClickListener { tracker.next(); touch() }
         searchBtn.setOnClickListener { openSearch(false) }
         searchBtn.setOnLongClickListener { openSearch(true); true }
-        themeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        themeTv.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        themeTv.alpha = 0.7f
-        themeTv.setPadding(dp(8), dp(12), dp(4), dp(12))
+
+        themeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        themeTv.setTypeface(themeTv.typeface, Typeface.BOLD)
+        themeTv.gravity = Gravity.CENTER
+        themeTv.setPadding(dp(10), dp(5), dp(10), dp(5))
         themeTv.setOnClickListener {
             theme = theme.next()
             Prefs.setTheme(ctx, theme)
             applyTheme()
             touch()
         }
-        controls.addView(themeTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val themeWrap = LinearLayout(ctx).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            addView(themeTv)
+        }
+        controls.addView(themeWrap, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(controls, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        // Command HUD — overlaid on top of the root, centred; hidden until a command fires
-        hudTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        // Command HUD — crisp matte pill overlay when a voice command fires
+        hudTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         hudTv.setTypeface(hudTv.typeface, Typeface.BOLD)
-        hudTv.setTextColor(Color.WHITE)
+        hudTv.setTextColor(LizmoUi.TEXT_PRIMARY)
         hudTv.gravity = Gravity.CENTER
         hudTv.setPadding(dp(14), dp(6), dp(14), dp(6))
         hudTv.background = GradientDrawable().apply {
-            setColor(Color.parseColor("#CC1A1A2E"))
+            setColor(Color.parseColor("#EB14171E"))
             cornerRadius = dp(20).toFloat()
-            setStroke(dp(1), Color.parseColor("#557C5CFF"))
+            setStroke(dp(1).coerceAtLeast(1), Color.parseColor("#2AFFFFFF"))
         }
         hudTv.visibility = View.GONE
         hudTv.elevation = dp(8).toFloat()
@@ -264,11 +276,23 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         root.background = bg
         for (t in listOf(mainTv, subTv, themeTv)) t.setTextColor(th.fg)
         modeTv.setTextColor(acc)
+        val chipBg = if (th.light) 0x12000000 else 0x18FFFFFF
+        val chipStroke = if (th.light) 0x1E000000 else 0x22FFFFFF
+        modeTv.background = GradientDrawable().apply {
+            setColor(chipBg)
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1).coerceAtLeast(1), chipStroke)
+        }
+        themeTv.background = GradientDrawable().apply {
+            setColor(chipBg)
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1).coerceAtLeast(1), chipStroke)
+        }
         for (b in listOf(prevBtn, playBtn, nextBtn, searchBtn)) b.setColorFilter(th.fg)
         eq.color = acc
         eq.invalidate()
         bar.setColors(acc, if (th.light) 0x22000000 else 0x33FFFFFF)
-        themeTv.text = "\u25D0 " + th.name.lowercase()
+        themeTv.text = th.name.lowercase().replaceFirstChar { it.uppercase() }
 
         if (th.light) {
             val active = Color.parseColor("#111111")
@@ -641,14 +665,14 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
             else -> ""
         }
         setText(subTv, t.artist + " \u00B7 " + status + tr)
-        setText(modeTv, if (lyricMode == "en") "EN \u21C4 original" else "ORIGINAL \u21C4 en")
+        setText(modeTv, if (lyricMode == "en") "EN" else "ORIG")
 
         bar.fraction = if (t.durationMs > 0) (pos.toFloat() / t.durationMs).coerceIn(0f, 1f) else 0f
 
         if (lastPlaying != tracker.playing) {
             lastPlaying = tracker.playing
             playBtn.setImageResource(
-                if (tracker.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+                if (tracker.playing) R.drawable.ic_pause else R.drawable.ic_play
             )
             eq.active = tracker.playing
             eq.invalidate()
