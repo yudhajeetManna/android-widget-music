@@ -12,7 +12,23 @@ data class Track(
     val art: Bitmap?
 )
 
-data class Line(val t: Long, val text: String, val en: String = "")
+data class Word(
+    val t: Long,
+    val d: Long,
+    val text: String,
+    val space: Boolean,
+    val exact: Boolean = false
+)
+
+data class Line(
+    val t: Long,
+    val text: String,
+    val en: String = "",
+    val end: Long = t,
+    val words: List<Word> = emptyList(),
+    val enWords: List<Word> = emptyList(),
+    val exactWords: Boolean = false
+)
 
 enum class IslandTheme(
     val bg1: Int,

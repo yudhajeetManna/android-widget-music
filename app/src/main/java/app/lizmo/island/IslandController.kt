@@ -55,7 +55,6 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     private var lyricMode = Prefs.lyricMode(ctx)   // "orig" or "en"
     private var trState = 0                         // 0 none, 1 loading, 2 ready, 3 failed
     private var trSrc = ""
-    private var lastCur = "\u0000"
     private var lastArt: Bitmap? = null
     private var lastPlaying: Boolean? = null
     private var anim: ValueAnimator? = null
@@ -72,11 +71,10 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     private val root = LinearLayout(ctx)
     private val art = ImageView(ctx)
     private val mainTv = TextView(ctx)
+    private val pillLyric = PillLyricView(ctx)
     private val subTv = TextView(ctx)
     private val eq = EqView(ctx)
-    private val lyricBox = LinearLayout(ctx)
-    private val curTv = TextView(ctx)
-    private val nextTv = TextView(ctx)
+    private val lyricsView = LyricsScrollView(ctx)
     private val bar = BarView(ctx)
     private val controls = LinearLayout(ctx)
     private val prevBtn = ImageView(ctx)
@@ -85,7 +83,7 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     private val searchBtn = ImageView(ctx)
     private val themeTv = TextView(ctx)
     private val modeTv = TextView(ctx)
-    private val extras: List<View> = listOf(lyricBox, bar, controls)
+    private val extras: List<View> = listOf(lyricsView, bar, controls)
 
     /** Command HUD banner — shown briefly when a voice command fires. */
     private val hudTv = TextView(ctx)
@@ -150,10 +148,16 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         mainTv.ellipsize = android.text.TextUtils.TruncateAt.END
         mainTv.setTypeface(mainTv.typeface, Typeface.BOLD)
         mainTv.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        pillLyric.setPosProvider { tracker.positionMs() }
+        pillLyric.visibility = View.GONE
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         subTv.maxLines = 1
         subTv.ellipsize = android.text.TextUtils.TruncateAt.END
+        subTv.setOnClickListener {
+            tracker.track?.let { loadLyrics(it, true); touch() }
+        }
         titleBox.addView(mainTv)
+        titleBox.addView(pillLyric)
         titleBox.addView(subTv)
         header.addView(titleBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(10)
@@ -162,29 +166,15 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         header.addView(eq, LinearLayout.LayoutParams(dp(18), dp(14)))
         root.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        // lyrics: fixed height so the island never jumps when a line wraps
-        lyricBox.orientation = LinearLayout.VERTICAL
-        lyricBox.gravity = Gravity.CENTER
-        lyricBox.setOnClickListener {
+        // smooth auto-scrolling & word-synced lyrics viewport (fixed height prevents island bounce)
+        lyricsView.setPosProvider { tracker.positionMs() }
+        lyricsView.onInteract = { touch() }
+        lyricsView.onTap = {
             val t = tracker.track
             if (t != null && lines.isEmpty() && lyricsLoaded) { loadLyrics(t, true); touch() }
             else setExpanded(false)
         }
-        curTv.setTypeface(curTv.typeface, Typeface.BOLD)
-        curTv.gravity = Gravity.CENTER
-        curTv.maxLines = 2
-        curTv.ellipsize = android.text.TextUtils.TruncateAt.END
-        curTv.setAutoSizeTextTypeUniformWithConfiguration(13, 20, 1, TypedValue.COMPLEX_UNIT_SP)
-        curTv.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        nextTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        nextTv.gravity = Gravity.CENTER
-        nextTv.maxLines = 1
-        nextTv.ellipsize = android.text.TextUtils.TruncateAt.END
-        nextTv.alpha = 0.5f
-        nextTv.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        lyricBox.addView(curTv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
-        lyricBox.addView(nextTv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)).apply { topMargin = dp(4) })
-        root.addView(lyricBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(86)).apply { topMargin = dp(8) })
+        root.addView(lyricsView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(120)).apply { topMargin = dp(8) })
 
         root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(6) })
 
@@ -258,7 +248,7 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         val m = Prefs.lyricMode(ctx)
         if (m != lyricMode) {
             lyricMode = m
-            lastCur = "\u0000"
+            syncLyricsViews()
             ensureTranslation()
         }
     }
@@ -272,14 +262,31 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
             if (sc != 0) setStroke(dp(1), sc)
         }
         root.background = bg
-        for (t in listOf(mainTv, subTv, nextTv, themeTv)) t.setTextColor(th.fg)
+        for (t in listOf(mainTv, subTv, themeTv)) t.setTextColor(th.fg)
         modeTv.setTextColor(acc)
-        curTv.setTextColor(acc)
         for (b in listOf(prevBtn, playBtn, nextBtn, searchBtn)) b.setColorFilter(th.fg)
         eq.color = acc
         eq.invalidate()
         bar.setColors(acc, if (th.light) 0x22000000 else 0x33FFFFFF)
         themeTv.text = "\u25D0 " + th.name.lowercase()
+
+        if (th.light) {
+            val active = Color.parseColor("#111111")
+            val dim = Color.parseColor("#47111111")
+            val past = Color.parseColor("#6B111111")
+            val future = Color.parseColor("#57111111")
+            val glow = Color.parseColor("#24000000")
+            lyricsView.setThemeColors(active, dim, past, future, glow, acc)
+            pillLyric.setThemeColors(active, dim)
+        } else {
+            val active = Color.WHITE
+            val dim = Color.parseColor("#57FFFFFF")
+            val past = Color.parseColor("#70FFFFFF")
+            val future = Color.parseColor("#5CFFFFFF")
+            val glow = Color.argb(140, Color.red(acc), Color.green(acc), Color.blue(acc))
+            lyricsView.setThemeColors(active, dim, past, future, glow, acc)
+            pillLyric.setThemeColors(active, dim)
+        }
     }
 
     // ---- smooth expand / collapse ----
@@ -370,6 +377,7 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
                 if (attached) {
                     try { wm.updateViewLayout(root, lp) } catch (e: Exception) {}
                 }
+                render()
             }
         })
         anim = a
@@ -416,6 +424,8 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     private fun detach() {
         h.removeCallbacks(tick)
         h.removeCallbacks(collapse)
+        lyricsView.setPlayback(false, false)
+        pillLyric.setRunning(false)
         if (!attached) return
         attached = false
         anim?.cancel()
@@ -503,20 +513,29 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         render()
     }
 
+    private fun useEnglish(): Boolean = lyricMode == "en" && trState == 2
+
+    private fun syncLyricsViews() {
+        val en = useEnglish()
+        lyricsView.updateState(lines, lyricsLoaded, en)
+        pillLyric.setLines(lines, en)
+    }
+
     private fun loadLyrics(t: Track, force: Boolean) {
         val key = t.title + "|" + t.artist
         lyricKey = key
         lines = emptyList()
         lyricsLoaded = false
         lyricsSource = ""
-        lastCur = "\u0000"
         trState = 0
         trSrc = ""
+        syncLyricsViews()
         Lyrics.load(ctx, t, force) { res ->
             if (key == lyricKey) {
                 lines = res.lines
                 lyricsSource = res.source
                 lyricsLoaded = true
+                syncLyricsViews()
                 ensureTranslation()
                 render()
             }
@@ -537,11 +556,14 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
             if (out == null || out.en.size != snapshot.size) {
                 trState = 3
             } else {
-                lines = snapshot.mapIndexed { i, l -> l.copy(en = out.en[i]) }
+                lines = snapshot.mapIndexed { i, l ->
+                    val enText = out.en[i]
+                    l.copy(en = enText, enWords = LrcParser.buildEstimatedWords(enText, l.t, l.end))
+                }
                 trSrc = out.src
                 trState = 2
             }
-            lastCur = "\u0000"
+            syncLyricsViews()
             render()
         }
     }
@@ -549,7 +571,7 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     private fun toggleMode() {
         lyricMode = if (lyricMode == "en") "orig" else "en"
         Prefs.setLyricMode(ctx, lyricMode)
-        lastCur = "\u0000"
+        syncLyricsViews()
         ensureTranslation()
         render()
     }
@@ -562,14 +584,14 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         VoiceBus.island?.invoke("Song language: " + Translator.langName(next))
         if (lyricMode != "en") { lyricMode = "en"; Prefs.setLyricMode(ctx, "en") }
         trState = 0
-        lines = lines.map { it.copy(en = "") }
-        lastCur = "\u0000"
+        lines = lines.map { it.copy(en = "", enWords = emptyList()) }
+        syncLyricsViews()
         ensureTranslation()
         render()
     }
 
     private fun lineText(l: Line?): String =
-        if (l == null) "" else if (lyricMode == "en" && trState == 2 && l.en.isNotBlank()) l.en else l.text
+        if (l == null) "" else if (useEnglish() && l.en.isNotBlank()) l.en else l.text
 
     // ---- rendering ----
     private fun setText(tv: TextView, s: String) {
@@ -588,13 +610,23 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
             if (attached && progress < 0.5f && SystemClock.uptimeMillis() - attachedAt > 800) bounce()
         }
         val pos = tracker.positionMs()
-        val idx = lines.indexOfLast { it.t <= pos + 150 }
+        val idx = findActiveLineIdx(lines, pos)
         val cur = if (idx >= 0) lineText(lines[idx]) else ""
-        val next = lineText(lines.getOrNull(idx + 1))
 
         val flashing = SystemClock.uptimeMillis() < flashUntil
-        val pillText = if (cur.isNotBlank()) cur else t.title + " \u00B7 " + t.artist
-        setText(mainTv, if (flashing) flashMsg else if (progress > 0.5f) t.title else pillText)
+        val showPillLyrics = progress <= 0.5f && !flashing && cur.isNotBlank()
+        if (showPillLyrics) {
+            mainTv.visibility = View.GONE
+            pillLyric.visibility = View.VISIBLE
+            pillLyric.step(pos)
+        } else {
+            pillLyric.visibility = View.GONE
+            mainTv.visibility = View.VISIBLE
+            setText(mainTv, if (flashing) flashMsg else if (progress > 0.5f) t.title else (t.title + " \u00B7 " + t.artist))
+        }
+
+        lyricsView.setPlayback(attached && progress > 0.01f, tracker.playing)
+        pillLyric.setRunning(attached && showPillLyrics && tracker.playing)
 
         val status = when {
             !lyricsLoaded -> "searching lyrics\u2026"
@@ -610,24 +642,6 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
         }
         setText(subTv, t.artist + " \u00B7 " + status + tr)
         setText(modeTv, if (lyricMode == "en") "EN \u21C4 original" else "ORIGINAL \u21C4 en")
-        setText(nextTv, next)
-
-        val shown = when {
-            cur.isNotBlank() -> cur
-            lines.isEmpty() && lyricsLoaded -> "No lyrics found \u00B7 tap to retry"
-            lines.isEmpty() -> "Searching lyrics\u2026"
-            else -> "\u266A"
-        }
-        if (shown != lastCur) {
-            lastCur = shown
-            curTv.text = shown
-            if (progress > 0.5f) {
-                curTv.alpha = 0f
-                curTv.translationY = dp(12).toFloat()
-                curTv.animate().alpha(1f).translationY(0f).setDuration(260)
-                    .setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start()
-            }
-        }
 
         bar.fraction = if (t.durationMs > 0) (pos.toFloat() / t.durationMs).coerceIn(0f, 1f) else 0f
 

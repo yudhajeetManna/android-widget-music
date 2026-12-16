@@ -18,7 +18,7 @@ import kotlin.math.abs
  */
 object Lyrics {
     data class Result(val lines: List<Line>, val source: String)
-    private data class Found(val source: String, val text: String, val synced: Boolean)
+    private data class Found(val source: String, val text: String, val synced: Boolean, val format: String = "lrc")
 
     private val io = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
@@ -67,13 +67,23 @@ object Lyrics {
         else (safe { netease(title, artist, t.durationMs) } ?: lrc)
         if (found == null) return Result(emptyList(), "none")
 
-        cache.writeText("#" + found.source + "|" + (if (found.synced) "synced" else "plain") + "\n" + found.text)
+        cache.writeText("#" + found.source + "|" + (if (found.synced) "synced" else "plain") + "|" + found.format + "\n" + found.text)
         return toResult(found, t.durationMs)
     }
 
-    private fun toResult(f: Found, durMs: Long): Result =
-        if (f.synced) Result(parse(f.text), f.source)
-        else Result(estimate(f.text, durMs), f.source + " est.")
+    private fun toResult(f: Found, durMs: Long): Result {
+        if (f.format == "yrc") {
+            val lines = LrcParser.parseYrc(f.text, durMs)
+            if (lines.isNotEmpty()) return Result(lines, f.source)
+        }
+        if (f.synced) {
+            val lines = parse(f.text, durMs)
+            val hasExact = lines.any { it.exactWords }
+            val src = if (hasExact && !f.source.contains("word")) "${f.source} \u00B7 word" else f.source
+            return Result(lines, src)
+        }
+        return Result(estimate(f.text, durMs), f.source + " est.")
+    }
 
     private fun readCache(f: File, durMs: Long): Result? {
         val txt = f.readText()
@@ -82,7 +92,8 @@ object Lyrics {
         val parts = head.removePrefix("#").split("|")
         if (parts.size < 2) return null
         val body = txt.substringAfter("\n", "")
-        return toResult(Found(parts[0], body, parts[1] == "synced"), durMs)
+        val format = parts.getOrElse(2) { "lrc" }
+        return toResult(Found(parts[0], body, parts[1] == "synced", format), durMs)
     }
 
     // ---------- LRCLIB ----------
@@ -163,9 +174,14 @@ object Lyrics {
             if (score < bestScore) { bestScore = score; id = o.optLong("id", -1L) }
         }
         if (id < 0 || bestScore > 12_000L) return null
-        val l = get("$ref/api/song/lyric?id=$id&lv=1&kv=1&tv=-1", ref) ?: return null
-        val txt = JSONObject(l).optJSONObject("lrc")?.optString("lyric") ?: return null
-        return if (txt.isBlank()) null else Found("NetEase", txt, true)
+        val l = get("$ref/api/song/lyric?id=$id&lv=1&kv=1&tv=-1&yv=1", ref) ?: return null
+        val json = JSONObject(l)
+        val yrc = json.optJSONObject("yrc")?.optString("lyric")
+        if (!yrc.isNullOrBlank() && LrcParser.parseYrc(yrc, durMs).isNotEmpty()) {
+            return Found("NetEase \u00B7 word", yrc, true, "yrc")
+        }
+        val txt = json.optJSONObject("lrc")?.optString("lyric") ?: return null
+        return if (txt.isBlank()) null else Found("NetEase", txt, true, "lrc")
     }
 
     // ---------- helpers ----------
@@ -176,10 +192,13 @@ object Lyrics {
         val total = if (durMs > 0) durMs else 200_000L
         val start = (total * 0.06).toLong()
         val span = (total * 0.88).toLong()
-        return rows.mapIndexed { i, r -> Line(start + span * i / rows.size, r) }
+        return LrcParser.finalizeRawRows(
+            rows.mapIndexed { i, r -> LrcParser.RawRow(start + span * i / rows.size, r) },
+            durMs
+        )
     }
 
-    fun parse(lrc: String): List<Line> = LrcParser.parse(lrc)
+    fun parse(lrc: String, durMs: Long = 0L): List<Line> = LrcParser.parse(lrc, durMs)
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
