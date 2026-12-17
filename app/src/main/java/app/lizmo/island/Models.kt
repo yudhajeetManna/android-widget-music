@@ -38,6 +38,7 @@ enum class IslandTheme(
     val accentStroke: Boolean = false,
     val light: Boolean = false
 ) {
+    DOOMSDAY(Color.parseColor("#F0070B09"), Color.parseColor("#F0141F1B"), Color.parseColor("#ECF3EF"), Color.parseColor("#44A4BAB0")),
     GLASS(Color.parseColor("#EB111318"), Color.parseColor("#EB171B24"), Color.parseColor("#F4F5F7"), Color.parseColor("#24FFFFFF")),
     NEON(Color.parseColor("#FF080810"), Color.parseColor("#FF080810"), Color.parseColor("#FFE8E0FF"), 0, accentStroke = true),
     MINIMAL(Color.BLACK, Color.BLACK, Color.WHITE, Color.parseColor("#18FFFFFF")),
@@ -67,8 +68,8 @@ object Prefs {
     fun setEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("enabled", v).apply()
 
     fun theme(c: Context): IslandTheme =
-        try { IslandTheme.valueOf(sp(c).getString("theme", "GLASS") ?: "GLASS") }
-        catch (e: Exception) { IslandTheme.GLASS }
+        try { IslandTheme.valueOf(sp(c).getString("theme", "DOOMSDAY") ?: "DOOMSDAY") }
+        catch (e: Exception) { IslandTheme.DOOMSDAY }
 
     fun setTheme(c: Context, t: IslandTheme) = sp(c).edit().putString("theme", t.name).apply()
 

@@ -44,7 +44,7 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     private fun lerp(a: Int, b: Int, p: Float): Int = (a + (b - a) * p).toInt()
 
     private var theme = Prefs.theme(ctx)
-    private var accent = Color.parseColor("#7C5CFF")
+    private var accent = Color.parseColor("#18E08F")
     private var expanded = false
     private var attached = false
     private var attachedAt = 0L
@@ -267,7 +267,11 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
 
     private fun applyTheme() {
         val th = theme
-        val acc = if (th.light) th.fg else accent
+        val acc = when {
+            th.light -> th.fg
+            th == IslandTheme.DOOMSDAY -> Color.parseColor("#18E08F")
+            else -> accent
+        }
         val bg = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.bg1, th.bg2)).apply {
             cornerRadius = dp(28).toFloat()
             val sc = if (th.accentStroke) acc else th.stroke
@@ -680,7 +684,7 @@ class IslandController(private val ctx: Context, private val tracker: MediaTrack
     }
 
     private fun accentFrom(b: Bitmap?): Int {
-        val fallback = Color.parseColor("#7C5CFF")
+        val fallback = Color.parseColor("#18E08F")
         if (b == null) return fallback
         return try {
             val s = Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), 8, 8, true)

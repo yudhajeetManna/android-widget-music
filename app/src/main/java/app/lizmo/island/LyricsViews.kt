@@ -630,7 +630,7 @@ class LyricsScrollView(ctx: Context) : FrameLayout(ctx) {
     private var pastColor = Color.argb(112, 255, 255, 255)
     private var futureColor = Color.argb(96, 255, 255, 255)
     private var glowColor = Color.argb(140, 124, 92, 255)
-    private var accentColor = Color.parseColor("#7C5CFF")
+    private var accentColor = Color.parseColor("#18E08F")
 
     private var snapNextScroll = true
     private var scrollCurrentY = 0f

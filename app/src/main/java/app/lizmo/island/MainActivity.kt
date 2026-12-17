@@ -100,7 +100,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(8), dp(20), dp(16))
         }
         val appIcon = ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher)
+            setImageResource(R.drawable.ic_launcher_brand)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, out: Outline) {

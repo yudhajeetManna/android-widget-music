@@ -23,27 +23,27 @@ import kotlin.math.roundToInt
  * Shared Fluent / Material Clean Pro design tokens & reusable UI builders.
  */
 object LizmoUi {
-    val BG = Color.parseColor("#0B0D11")
-    val SURFACE = Color.parseColor("#14171E")
-    val SURFACE_ELEVATED = Color.parseColor("#1B1F28")
-    val STROKE = Color.parseColor("#1FFFFFFF")
-    val STROKE_SUBTLE = Color.parseColor("#14FFFFFF")
-    val DIVIDER = Color.parseColor("#12FFFFFF")
+    val BG = Color.parseColor("#070A09")
+    val SURFACE = Color.parseColor("#0E1412")
+    val SURFACE_ELEVATED = Color.parseColor("#16201C")
+    val STROKE = Color.parseColor("#2AB0C2B9")
+    val STROKE_SUBTLE = Color.parseColor("#1BB0C2B9")
+    val DIVIDER = Color.parseColor("#14B0C2B9")
 
-    val ACCENT = Color.parseColor("#6D5DF6")
-    val ACCENT_SOFT = Color.parseColor("#246D5DF6")
-    val ACCENT_STROKE = Color.parseColor("#666D5DF6")
-    val INFO = Color.parseColor("#60A5FA")
-    val GREEN = Color.parseColor("#34D399")
-    val GREEN_SOFT = Color.parseColor("#1C34D399")
+    val ACCENT = Color.parseColor("#10B981")
+    val ACCENT_SOFT = Color.parseColor("#2410B981")
+    val ACCENT_STROKE = Color.parseColor("#6610B981")
+    val INFO = Color.parseColor("#6EE7B7")
+    val GREEN = Color.parseColor("#18E08F")
+    val GREEN_SOFT = Color.parseColor("#1E18E08F")
     val AMBER = Color.parseColor("#FBBF24")
     val AMBER_SOFT = Color.parseColor("#1CFBBF24")
     val RED = Color.parseColor("#F87171")
     val RED_SOFT = Color.parseColor("#1CF87171")
 
-    val TEXT_PRIMARY = Color.parseColor("#F4F5F7")
-    val TEXT_SECONDARY = Color.parseColor("#9CA3AF")
-    val TEXT_TERTIARY = Color.parseColor("#6B7280")
+    val TEXT_PRIMARY = Color.parseColor("#ECF3EF")
+    val TEXT_SECONDARY = Color.parseColor("#98A7A0")
+    val TEXT_TERTIARY = Color.parseColor("#616E68")
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).roundToInt()
 
