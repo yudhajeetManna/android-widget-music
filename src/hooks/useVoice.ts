@@ -44,6 +44,9 @@ export function parseVoiceCommand(raw: string): VoiceAction | null {
   }
 
   // Theme Switching
+  if (/^((theme\s+)?(doomsday|doom|avengers)(\s+theme)?)$/.test(text)) {
+    return { type: "theme", theme: "doomsday", feedback: "🛡️ Doomsday theme" };
+  }
   if (/^(theme\s+)?glass(\s+theme)?$/.test(text)) {
     return { type: "theme", theme: "glass", feedback: "🎨 Glass theme" };
   }

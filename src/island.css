@@ -192,12 +192,37 @@ html, body, #root { margin: 0; height: 100%; background: transparent; overflow: 
 .ctrl button { background: none; border: 0; color: inherit; font-size: 16px; cursor: pointer; }
 .ctrl .chip { margin-left: auto; font-size: 12px; opacity: .7; background: #0004; border-radius: 8px; padding: 2px 8px; }
 
-:root, [data-theme="glass"], [data-theme="neon"], [data-theme="minimal"], [data-theme="sunset"] {
+:root, [data-theme="doomsday"], [data-theme="glass"], [data-theme="neon"], [data-theme="minimal"], [data-theme="sunset"] {
   --lyric-active: #ffffff;
   --lyric-dim: rgba(255, 255, 255, 0.34);
   --lyric-past: rgba(255, 255, 255, 0.44);
   --lyric-future: rgba(255, 255, 255, 0.36);
   --lyric-glow-soft: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+[data-theme="doomsday"] {
+  --bg: linear-gradient(145deg, #070b09, #0d1411 58%, #141f1b);
+  --fg: #ecf3ef;
+  --bd: rgba(164, 186, 176, 0.28);
+  --lyric-active: #eefaf4;
+  --lyric-dim: rgba(214, 232, 224, 0.34);
+  --lyric-past: rgba(206, 226, 217, 0.46);
+  --lyric-future: rgba(206, 226, 217, 0.38);
+  --lyric-glow-soft: rgba(24, 224, 143, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(216, 234, 226, 0.16),
+    inset 0 0 20px rgba(16, 185, 129, 0.16);
+}
+[data-theme="doomsday"].idle {
+  color: #18e08f;
+  text-shadow: 0 0 10px rgba(24, 224, 143, 0.55);
+}
+[data-theme="doomsday"] .ctrl .chip {
+  background: rgba(164, 186, 176, 0.12);
+  border: 1px solid rgba(164, 186, 176, 0.2);
+}
+[data-theme="doomsday"] .sbar input {
+  background: rgba(7, 11, 9, 0.65);
+  border-color: rgba(164, 186, 176, 0.22);
 }
 [data-theme="glass"]   { --bg: #0b0b0fcc; --fg: #fff; --blur: blur(20px); --bd: #ffffff22; }
 [data-theme="neon"]    { --bg: #05010f; --fg: #e8e0ff; --bd: var(--accent); box-shadow: inset 0 0 14px var(--accent); }

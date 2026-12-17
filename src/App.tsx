@@ -7,7 +7,7 @@ import LyricsView, { findActiveLineIdx, PillLyric } from "./LyricsView";
 import Search from "./Search";
 import "./island.css";
 
-const THEMES = ["glass", "neon", "minimal", "sunset", "mono"];
+const THEMES = ["doomsday", "glass", "neon", "minimal", "sunset", "mono"];
 
 function accentFrom(src: string): Promise<string> {
   return new Promise((res) => {
@@ -24,7 +24,7 @@ function accentFrom(src: string): Promise<string> {
       const lift = (v: number) => Math.min(255, Math.round(v / n) + 60);
       res(`rgb(${lift(r)},${lift(g)},${lift(b)})`);
     };
-    img.onerror = () => res("#7c5cff");
+    img.onerror = () => res("#18e08f");
     img.src = src;
   });
 }
@@ -34,11 +34,11 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [theme, setTheme] = useState<string>(localStorage.getItem("theme") ?? "glass");
+  const [theme, setTheme] = useState<string>(localStorage.getItem("theme") ?? "doomsday");
   const [lines, setLines] = useState<Line[]>([]);
   const [source, setSource] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const [accent, setAccent] = useState("#7c5cff");
+  const [accent, setAccent] = useState("#18e08f");
   const hover = useRef(false);
   const loadGen = useRef(0);
 
@@ -166,12 +166,13 @@ export default function App() {
   const pillHasLyric = idx >= 0 && !!lines[idx]?.text;
   const status = !loaded ? "searching lyrics…" : lines.length ? source : "no lyrics found";
   const pct = track?.duration_ms ? Math.min(100, (pos / track.duration_ms) * 100) : 0;
+  const effectiveAccent = theme === "doomsday" ? "#18e08f" : accent;
 
   return (
     <div
       className={`island ${open ? "open" : ""}`}
       data-theme={theme}
-      style={{ ["--accent" as any]: accent }}
+      style={{ ["--accent" as any]: effectiveAccent }}
       onMouseEnter={() => { hover.current = true; setOpen(true); }}
       onMouseLeave={() => { hover.current = false; if (!searching && !listening) setOpen(false); }}
     >
