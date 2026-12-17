@@ -42,17 +42,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.12.${{ github.run_number }}
-          name: "Lizmo v0.12.${{ github.run_number }} - Signed Release"
+          tag_name: v0.13.${{ github.run_number }}
+          name: "Lizmo v0.13.${{ github.run_number }} - Signed Release"
           body: |
-            ## Lizmo v0.12.${{ github.run_number }}
+            ## Lizmo v0.13.${{ github.run_number }}
 
             ### Signed & Safe Release
             This APK is built and signed with the official Lizmo release key.
             It is **not** a debug build — no test certificates, no Google Play Protect warnings.
 
-            ### What's New in v0.12.0
-            - **Avengers: Doomsday Edition**: New obsidian, brushed-titanium steel, and Doom Emerald (`#18E08F` / `#10B981`) app logo (`ic_launcher` + header mark), `LizmoUi` palette, and default `DOOMSDAY` Dynamic Island theme alongside Glass, Neon, Minimal, Sunset, and Mono.
+            ### What's New in v0.13.0
+            - **Doomsday Launch Splash Screen**: Full-screen `SplashActivity` featuring Doomsday obsidian/emerald artwork, live animated 5-bar equalizer, bottom emerald energy waves, and a real glowing capsule progress bar on startup.
+            - **Avengers: Doomsday Edition**: Obsidian, brushed-titanium steel, and Doom Emerald (`#18E08F` / `#10B981`) app logo (`ic_launcher` + header mark), `LizmoUi` palette, and default `DOOMSDAY` Dynamic Island theme alongside Glass, Neon, Minimal, Sunset, and Mono.
             - **Native Fluent / Material Clean Pro Redesign**: Layered dark surfaces (`#0B0D11` / `#14171E`), subtle `1dp` hairline borders, crisp monochrome vector icons, and refined Dynamic Island controls/HUD across all screens.
             - **Google-Assistant-Style 3-Phrase Voice Calibration**: Record `"Hello Lizmo"`, `"Lizmo play song"`, and `"Lizmo pause music"` with zero API keys needed to auto-tune your noise gate and personal wake aliases.
             - **Standby Wake & Auto-Sleep**: `"Hello Lizmo"` wakes listening for 6.5s and returns to standby if quiet.
