@@ -43,6 +43,9 @@ jobs:
             ## Lizmo for Windows v0.5.${{ github.run_number }}
 
             ### What's New
+            - **Exact Playback-Lyrics Synchronization (`0.5.1`)**:
+              - Fixed Windows SMTC `LastUpdatedTime` timeline extrapolation & `StartTime` normalization so Spotify, Chrome, Edge, YouTube Music, and VLC positions stay locked frame-by-frame without 2.5s drift jumps or `0:00` freezes.
+              - Added initial `get_media_state` sync, expected-position drift detection, LRC `[offset:...]` alignment support, duration-validated lyric matching, and click-to-seek on any lyric line.
             - **Google-Assistant-Style Voice Assistant (`0.5.0`)**:
               - Record 3 calibration phrases (`"Hello Lizmo"`, `"Lizmo play song"`, `"Lizmo pause music"`) to tune your microphone noise gate and personalized wake aliases.
               - Hands-free `"Hello Lizmo"` standby wake (activates for **6.5 seconds**, then auto-sleeps if quiet).

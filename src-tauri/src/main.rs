@@ -128,6 +128,7 @@ fn main() {
             set_visible,
             open_uri,
             media::media_cmd,
+            media::get_media_state,
             voice::start_voice_recognition,
             voice::cancel_voice_recognition,
             voice::start_standby_voice,

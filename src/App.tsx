@@ -34,7 +34,7 @@ function accentFrom(src: string): Promise<string> {
 }
 
 export default function App() {
-  const { track, pos, getPos } = useMedia();
+  const { track, pos, getPos, refreshMedia } = useMedia();
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
@@ -49,6 +49,7 @@ export default function App() {
   const loadGen = useRef(0);
 
   const trackKey = track ? `${track.title}|${track.artist}` : "";
+  const durBucket = track?.duration_ms ? Math.round(track.duration_ms / 15000) : 0;
   const playing = !!track?.playing;
 
   const load = (force: boolean) => {
@@ -75,6 +76,7 @@ export default function App() {
             if (res && (action.action === "vol_get" || action.action === "vol_up" || action.action === "vol_down")) {
               showToastRef.current(res, 2600);
             }
+            window.setTimeout(refreshMedia, 160);
           })
           .catch(() => {});
         break;
@@ -203,7 +205,7 @@ export default function App() {
     if (!track) return;
     if (track.art) accentFrom(track.art).then(setAccent);
     load(false);
-  }, [trackKey]);
+  }, [trackKey, durBucket]);
 
   const dismissBoot = useCallback(() => setBooting(false), []);
 
@@ -314,6 +316,11 @@ export default function App() {
             pos={pos}
             loaded={loaded}
             onRetry={() => load(true)}
+            onSeek={(ms) => {
+              invoke("media_cmd", { action: "seek_abs", value: Math.round(ms) })
+                .then(() => window.setTimeout(refreshMedia, 160))
+                .catch(() => {});
+            }}
           />
           <div className="bar"><div style={{ width: `${pct}%` }} /></div>
           {armed && (
@@ -337,11 +344,11 @@ export default function App() {
             </div>
           )}
           <div className="ctrl">
-            <button title="Previous track (or say 'previous')" onClick={() => invoke("media_cmd", { action: "prev" })}>⏮</button>
-            <button title="Play/Pause (or say 'pause'/'play')" onClick={() => invoke("media_cmd", { action: "toggle" })}>
+            <button title="Previous track (or say 'previous')" onClick={() => invoke("media_cmd", { action: "prev" }).then(() => window.setTimeout(refreshMedia, 160)).catch(() => {})}>⏮</button>
+            <button title="Play/Pause (or say 'pause'/'play')" onClick={() => invoke("media_cmd", { action: "toggle" }).then(() => window.setTimeout(refreshMedia, 160)).catch(() => {})}>
               {track?.playing ? "⏸" : "▶"}
             </button>
-            <button title="Next track (or say 'skip')" onClick={() => invoke("media_cmd", { action: "next" })}>⏭</button>
+            <button title="Next track (or say 'skip')" onClick={() => invoke("media_cmd", { action: "next" }).then(() => window.setTimeout(refreshMedia, 160)).catch(() => {})}>⏭</button>
             <button
               className={`mic-btn ${listening ? "listening" : ""}`}
               title={listening ? "Listening… Click to cancel" : "Push-to-talk (Click or Alt+V)"}

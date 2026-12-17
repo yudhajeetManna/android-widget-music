@@ -142,7 +142,8 @@ function wordsToText(words: Word[]): string {
 function parseEnhancedLrcLine(
   rawBody: string,
   lineStart: number,
-  lineEnd: number
+  lineEnd: number,
+  offsetMs = 0
 ): { text: string; words: Word[]; exact: boolean } {
   const tagRe = /<(\d+):(\d+(?:\.\d+)?)>/g;
   const tags: { index: number; len: number; t: number }[] = [];
@@ -151,7 +152,7 @@ function parseEnhancedLrcLine(
     tags.push({
       index: m.index,
       len: m[0].length,
-      t: (+m[1] * 60 + +m[2]) * 1000,
+      t: Math.max(0, (+m[1] * 60 + +m[2]) * 1000 - offsetMs),
     });
   }
   if (!tags.length) {
@@ -192,7 +193,8 @@ function parseEnhancedLrcLine(
 
 function finalizeRawRows(
   rows: { t: number; rawBody: string }[],
-  durMs: number
+  durMs: number,
+  offsetMs = 0
 ): Line[] {
   const sorted = [...rows].sort((a, b) => a.t - b.t);
   const compact: { t: number; rawBody: string }[] = [];
@@ -213,7 +215,7 @@ function finalizeRawRows(
     if (!plainPreview) {
       return { t: r.t, end, text: "", words: [], exactWords: false, script: "" };
     }
-    const parsed = parseEnhancedLrcLine(r.rawBody, r.t, end);
+    const parsed = parseEnhancedLrcLine(r.rawBody, r.t, end, offsetMs);
     const finalEnd = parsed.words.length
       ? Math.max(end, parsed.words[parsed.words.length - 1].t + parsed.words[parsed.words.length - 1].d)
       : end;
@@ -238,6 +240,14 @@ async function getJson(url: string): Promise<any | null> {
 }
 
 export function parseLrc(lrc: string, durMs = 0): Line[] {
+  let offsetMs = 0;
+  for (const row of lrc.split("\n")) {
+    const om = row.trim().match(/^\[offset\s*:\s*([+-]?\d+)\s*\]$/i);
+    if (om) {
+      offsetMs = Number(om[1]) || 0;
+      break;
+    }
+  }
   const rows: { t: number; rawBody: string }[] = [];
   for (const row of lrc.split("\n")) {
     const m = row.trim().match(/^((?:\[\d+:\d+(?:\.\d+)?\])+)(.*)$/);
@@ -245,10 +255,13 @@ export function parseLrc(lrc: string, durMs = 0): Line[] {
     const tagRe = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
     let tm: RegExpExecArray | null;
     while ((tm = tagRe.exec(m[1])) !== null) {
-      rows.push({ t: (+tm[1] * 60 + +tm[2]) * 1000, rawBody: m[2] });
+      rows.push({
+        t: Math.max(0, (+tm[1] * 60 + +tm[2]) * 1000 - offsetMs),
+        rawBody: m[2],
+      });
     }
   }
-  return finalizeRawRows(rows, durMs);
+  return finalizeRawRows(rows, durMs, offsetMs);
 }
 
 export function parseYrc(yrc: string, durMs = 0): Line[] {
@@ -352,22 +365,40 @@ async function lrclib(title: string, artist: string, album: string, durMs: numbe
   const base = `track_name=${enc(title)}&artist_name=${enc(artist)}`;
   const exact =
     base + (album ? `&album_name=${enc(album)}` : "") + (dur > 0 ? `&duration=${dur}` : "");
-  const attempts: (() => Promise<Found | null>)[] = [
-    async () => toFound(await getJson(`https://lrclib.net/api/get?${exact}`)),
-    async () => toFound(await getJson(`https://lrclib.net/api/get?${base}`)),
-    async () => pickBest(await getJson(`https://lrclib.net/api/search?${base}`), dur),
-    async () => pickBest(await getJson(`https://lrclib.net/api/search?q=${enc(title)}`), dur),
-    async () =>
-      pickBest(await getJson(`https://lrclib.net/api/search?q=${enc(artist + " " + title)}`), dur),
-  ];
+  const durationFits = (o: any) =>
+    !(dur > 0 && o?.duration > 0) || Math.abs(o.duration - dur) <= 12;
+
+  let mismatchedFallback: Found | null = null;
   let plain: Found | null = null;
-  for (const a of attempts) {
-    const f = await a();
+
+  const exactRes = await getJson(`https://lrclib.net/api/get?${exact}`);
+  const exactFound = toFound(exactRes);
+  if (exactFound) {
+    if (exactFound.synced && durationFits(exactRes)) return exactFound;
+    if (exactFound.synced) mismatchedFallback ??= exactFound;
+    else plain ??= exactFound;
+  }
+
+  const baseRes = await getJson(`https://lrclib.net/api/get?${base}`);
+  const baseFound = toFound(baseRes);
+  if (baseFound) {
+    if (baseFound.synced && durationFits(baseRes)) return baseFound;
+    if (baseFound.synced) mismatchedFallback ??= baseFound;
+    else if (durationFits(baseRes)) plain ??= baseFound;
+  }
+
+  const searches = [
+    () => getJson(`https://lrclib.net/api/search?${base}`),
+    () => getJson(`https://lrclib.net/api/search?q=${enc(title)}`),
+    () => getJson(`https://lrclib.net/api/search?q=${enc(artist + " " + title)}`),
+  ];
+  for (const run of searches) {
+    const f = pickBest(await run(), dur);
     if (!f) continue;
     if (f.synced) return f;
     plain ??= f;
   }
-  return plain;
+  return mismatchedFallback ?? plain;
 }
 
 async function netease(title: string, artist: string, durMs: number): Promise<Found | null> {
@@ -402,7 +433,8 @@ export async function getLyrics(
     artist = title.split(" - ")[0].trim();
     title = title.split(" - ").slice(1).join(" - ").trim();
   }
-  const key = `lyr2:${artist}|${title}`;
+  const durBucket = durMs > 0 ? Math.round(durMs / 15000) : 0;
+  const key = `lyr3:${artist}|${title}|${durBucket}`;
   if (force) localStorage.removeItem(key);
   const cached = localStorage.getItem(key);
   if (cached) {

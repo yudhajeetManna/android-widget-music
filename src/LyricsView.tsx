@@ -193,6 +193,7 @@ export default function LyricsView({
   pos,
   loaded,
   onRetry,
+  onSeek,
 }: {
   lines: Line[];
   getPos: () => number;
@@ -200,6 +201,7 @@ export default function LyricsView({
   pos: number;
   loaded: boolean;
   onRetry: () => void;
+  onSeek?: (ms: number) => void;
 }) {
   const [activeIdx, setActiveIdx] = useState(() => findActiveLineIdx(lines, getPos()));
   const activeIdxRef = useRef(activeIdx);
@@ -403,7 +405,9 @@ export default function LyricsView({
               key={`${i}-${line.t}`}
               ref={(el) => { lineElsRef.current[i] = el; }}
               data-line-idx={i}
-              className={`lyric-line ${state} ${line.script}`.trim()}
+              className={`lyric-line ${state} ${line.script} ${onSeek ? "seekable" : ""}`.trim()}
+              onClick={onSeek ? () => onSeek(line.t) : undefined}
+              title={onSeek ? "Click to jump to this line" : undefined}
             >
               {state === "active" ? <ActiveWords words={line.words} /> : line.text}
             </p>
