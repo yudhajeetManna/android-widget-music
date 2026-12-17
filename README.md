@@ -1,6 +1,6 @@
 # Lizmo (Windows 11)
 
-Pops up when music plays, smooth auto-scrolling & word-synced lyrics, 6 themes (Doomsday default, Glass, Neon, Minimal, Sunset, Mono), song search, and hands-free voice control.
+Pops up on startup with an animated Doomsday splash intro and when music plays, smooth auto-scrolling & word-synced lyrics, 6 themes (Doomsday default, Glass, Neon, Minimal, Sunset, Mono), song search, and hands-free voice control.
 
 ## Build the installer (GitHub Actions)
 1. Push this folder to a GitHub repo on `main`.

@@ -5,6 +5,7 @@ import { useVoice, VoiceAction } from "./hooks/useVoice";
 import { getLyrics, Line } from "./lib/lyrics";
 import LyricsView, { findActiveLineIdx, PillLyric } from "./LyricsView";
 import Search from "./Search";
+import DoomsdaySplash from "./DoomsdaySplash";
 import "./island.css";
 
 const THEMES = ["doomsday", "glass", "neon", "minimal", "sunset", "mono"];
@@ -38,6 +39,7 @@ export default function App() {
   const [lines, setLines] = useState<Line[]>([]);
   const [source, setSource] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [booting, setBooting] = useState(true);
   const [accent, setAccent] = useState("#18e08f");
   const hover = useRef(false);
   const loadGen = useRef(0);
@@ -98,16 +100,16 @@ export default function App() {
     stop,
   } = useVoice({ onAction: handleVoiceAction });
 
-  // window size follows open/collapsed
+  // window size follows open/collapsed or startup splash
   useEffect(() => {
     if (searching) invoke("set_search", { on: true });
-    else invoke("set_open", { open });
-  }, [open, searching]);
+    else invoke("set_open", { open: open || booting });
+  }, [open, searching, booting]);
   useEffect(() => { localStorage.setItem("theme", theme); }, [theme]);
 
-  // pop up when music plays or when voice control is active, hide when nothing plays (or paused for 30s)
+  // pop up during startup splash, music playback, or active voice control
   useEffect(() => {
-    if (listening) {
+    if (booting || listening) {
       invoke("set_visible", { visible: true });
       return;
     }
@@ -115,7 +117,7 @@ export default function App() {
     if (playing) { invoke("set_visible", { visible: true }); return; }
     const id = setTimeout(() => invoke("set_visible", { visible: false }), 30_000);
     return () => clearTimeout(id);
-  }, [trackKey, playing, listening]);
+  }, [trackKey, playing, listening, booting]);
 
   // Global hotkey: Alt+V or V to toggle voice control (unless typing in an input)
   useEffect(() => {
@@ -148,7 +150,13 @@ export default function App() {
     load(false);
   }, [trackKey]);
 
+  const dismissBoot = useCallback(() => setBooting(false), []);
+
   const idx = useMemo(() => findActiveLineIdx(lines, pos), [lines, pos]);
+
+  if (booting) {
+    return <DoomsdaySplash onDone={dismissBoot} />;
+  }
 
   if (!track && !listening && !searching) {
     return (

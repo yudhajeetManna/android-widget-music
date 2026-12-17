@@ -357,4 +357,145 @@ html, body, #root { margin: 0; height: 100%; background: transparent; overflow: 
   border-radius: 1px;
 }
 
+/* Doomsday startup splash inside floating desktop island */
+.splash-card {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  animation: splash-in .28s cubic-bezier(.2,.9,.3,1) both;
+  transition: opacity .28s ease, transform .28s ease;
+}
+.splash-card.leaving {
+  opacity: 0;
+  transform: scale(0.97);
+}
+@keyframes splash-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.splash-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: splash-pan 2.4s ease-out both;
+}
+@keyframes splash-pan {
+  from { transform: scale(1.06); opacity: 0.72; }
+  to { transform: scale(1); opacity: 1; }
+}
+.splash-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(4,9,7,0.08) 0%, rgba(4,9,7,0.52) 44%, rgba(4,9,7,0.88) 72%, rgba(4,9,7,0.92) 100%),
+              linear-gradient(180deg, rgba(3,8,6,0.12) 0%, rgba(3,8,6,0.68) 100%);
+}
+.splash-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 44px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+.splash-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 18px 20px 18px 176px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+.splash-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 8px;
+}
+.splash-eq {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-bottom: 4px;
+  filter: drop-shadow(0 0 8px rgba(24, 224, 143, 0.72));
+}
+.splash-eq span {
+  width: 3.5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #86ffba, #18e08f);
+  animation: splash-eq 0.75s ease-in-out infinite alternate;
+}
+.splash-eq span:nth-child(1) { height: 9px; animation-delay: 0.05s; }
+.splash-eq span:nth-child(2) { height: 17px; animation-delay: 0.22s; }
+.splash-eq span:nth-child(3) { height: 22px; animation-delay: 0.1s; }
+.splash-eq span:nth-child(4) { height: 15px; animation-delay: 0.34s; }
+.splash-eq span:nth-child(5) { height: 9px; animation-delay: 0.18s; }
+@keyframes splash-eq {
+  from { transform: scaleY(0.45); opacity: 0.78; }
+  to { transform: scaleY(1.05); opacity: 1; }
+}
+.splash-title {
+  font-size: 28px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.5px;
+  line-height: 1.04;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(24, 224, 143, 0.38);
+}
+.splash-sub {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2.6px;
+  color: #b7c8bf;
+}
+.splash-sub i {
+  display: block;
+  width: 14px;
+  height: 1px;
+  background: rgba(183, 200, 191, 0.48);
+}
+.splash-loader {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.splash-status {
+  font-size: 11px;
+  color: #dce9e2;
+  letter-spacing: 0.2px;
+}
+.splash-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(7, 13, 10, 0.72);
+  border: 1px solid rgba(134, 255, 186, 0.42);
+  padding: 1px;
+  box-sizing: border-box;
+  overflow: hidden;
+  box-shadow: 0 0 12px rgba(24, 224, 143, 0.18);
+}
+.splash-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #18e08f 55%, #86ffba);
+  box-shadow: 0 0 10px rgba(24, 224, 143, 0.85);
+}
+
 
