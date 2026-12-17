@@ -30,10 +30,12 @@ export default function Search({
   onClose,
   initialQuery = "",
   onVoiceSearch,
+  onOpenCalibration,
 }: {
   onClose: () => void;
   initialQuery?: string;
   onVoiceSearch?: () => void;
+  onOpenCalibration?: () => void;
 }) {
   const [q, setQ] = useState(initialQuery);
   const [songs, setSongs] = useState<Song[]>([]);
@@ -91,6 +93,11 @@ export default function Search({
         {onVoiceSearch && (
           <button type="button" title="Speak to search" onClick={onVoiceSearch}>
             🎙️
+          </button>
+        )}
+        {onOpenCalibration && (
+          <button type="button" title="Voice Assistant & 3-phrase calibration" onClick={onOpenCalibration}>
+            Wake
           </button>
         )}
         <button onClick={onClose}>✕</button>

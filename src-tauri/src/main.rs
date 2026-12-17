@@ -7,7 +7,7 @@ use std::time::Duration;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Manager,
+    Emitter, Manager,
 };
 
 static GEN: AtomicU64 = AtomicU64::new(0);
@@ -99,14 +99,20 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .setup(|app| {
-            // tray icon = the only way to quit while the island is hidden
+            // tray icon = the only way to quit or open voice setup while hidden
+            let cal = MenuItem::with_id(app, "calibrate", "Voice Calibration", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Lizmo", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&quit])?;
+            let menu = Menu::with_items(app, &[&cal, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Lizmo")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
+                    "calibrate" => {
+                        set_visible(app.clone(), true);
+                        set_search(app.clone(), true);
+                        let _ = app.emit("ui://open-calibration", ());
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -123,7 +129,9 @@ fn main() {
             open_uri,
             media::media_cmd,
             voice::start_voice_recognition,
-            voice::cancel_voice_recognition
+            voice::cancel_voice_recognition,
+            voice::start_standby_voice,
+            voice::stop_standby_voice
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Lizmo");

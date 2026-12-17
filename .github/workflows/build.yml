@@ -35,17 +35,19 @@ jobs:
       - name: Publish versioned Windows release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: win-v0.4.${{ github.run_number }}
+          tag_name: win-v0.5.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: "Lizmo for Windows v0.4.${{ github.run_number }}"
+          name: "Lizmo for Windows v0.5.${{ github.run_number }}"
           make_latest: 'false'
           body: |
-            ## Lizmo for Windows v0.4.${{ github.run_number }}
+            ## Lizmo for Windows v0.5.${{ github.run_number }}
 
             ### What's New
-            - **Avengers: Doomsday Startup Splash (`0.4.0`)**: Compact startup hero intro with animated emerald equalizer, obsidian mist backdrop, and live loading progress bar before entering standby/playback.
-            - **Doomsday Edition Branding**: Obsidian, brushed-steel, and Doom Emerald (`#18e08f`) default theme, voice theme command (`"theme doomsday"`), and updated desktop app icon.
-            - **Desktop Floating Island**: Smooth auto-scrolling & word-synced lyrics, Spotify/YouTube Music search, voice controls, and tray integration.
+            - **Google-Assistant-Style Voice Assistant (`0.5.0`)**:
+              - Record 3 calibration phrases (`"Hello Lizmo"`, `"Lizmo play song"`, `"Lizmo pause music"`) to tune your microphone noise gate and personalized wake aliases.
+              - Hands-free `"Hello Lizmo"` standby wake (activates for **6.5 seconds**, then auto-sleeps if quiet).
+              - Extended voice commands: play/pause/resume/stop/restart, fast-forward/rewind/jump to MM:SS, shuffle & repeat modes, CoreAudio system volume (`volume up/down`, `volume 50%`, `mute/unmute`, `max volume`), track query, and Spotify/YouTube Music search.
+            - **Avengers: Doomsday Startup Splash & Theme**: Compact Doomsday launch intro, obsidian/emerald default theme, and desktop app icon.
 
             ### Separate Platform Downloads
             - **Windows Installer**: Download `Lizmo-Windows-Setup.exe` below (or via the permanent [`windows-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) link).

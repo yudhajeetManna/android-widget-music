@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useMedia } from "./hooks/useMedia";
 import { useVoice, VoiceAction } from "./hooks/useVoice";
+import { ACTIVE_WINDOW_MS } from "./lib/voiceLogic";
 import { getLyrics, Line } from "./lib/lyrics";
 import LyricsView, { findActiveLineIdx, PillLyric } from "./LyricsView";
 import Search from "./Search";
 import DoomsdaySplash from "./DoomsdaySplash";
+import VoiceCalibrate from "./VoiceCalibrate";
 import "./island.css";
 
 const THEMES = ["doomsday", "glass", "neon", "minimal", "sunset", "mono"];
@@ -34,6 +37,7 @@ export default function App() {
   const { track, pos, getPos } = useMedia();
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [theme, setTheme] = useState<string>(localStorage.getItem("theme") ?? "doomsday");
   const [lines, setLines] = useState<Line[]>([]);
@@ -61,10 +65,18 @@ export default function App() {
     setTheme((prev) => THEMES[(THEMES.indexOf(prev) + 1) % THEMES.length]);
   }, []);
 
+  const showToastRef = useRef<(msg: string, dur?: number) => void>(() => {});
+
   const handleVoiceAction = useCallback((action: VoiceAction) => {
     switch (action.type) {
       case "media":
-        invoke("media_cmd", { action: action.action });
+        invoke<string>("media_cmd", { action: action.action, value: action.value ?? null })
+          .then((res) => {
+            if (res && (action.action === "vol_get" || action.action === "vol_up" || action.action === "vol_down")) {
+              showToastRef.current(res, 2600);
+            }
+          })
+          .catch(() => {});
         break;
       case "theme":
         setTheme(action.theme);
@@ -81,7 +93,27 @@ export default function App() {
       case "collapse":
         setOpen(false);
         break;
+      case "track_info":
+        showToastRef.current(
+          track?.title ? `${track.title}${track.artist ? ` — ${track.artist}` : ""}` : "Nothing playing",
+          3200
+        );
+        break;
+      case "open_calibration":
+        setSearching(false);
+        setCalibrating(true);
+        setOpen(true);
+        break;
       case "search":
+        if (action.platform === "spotify") {
+          invoke("open_uri", { uri: `spotify:search:${encodeURIComponent(action.query)}` });
+          break;
+        }
+        if (action.platform === "ytm") {
+          invoke("open_uri", { uri: `https://music.youtube.com/search?q=${encodeURIComponent(action.query)}` });
+          break;
+        }
+        setCalibrating(false);
         setSearchQuery(action.query);
         setSearching(true);
         setOpen(true);
@@ -91,25 +123,37 @@ export default function App() {
 
   const {
     listening,
+    armed,
+    armedRemainMs,
+    standbyOn,
+    standbyStatus,
+    calibrated,
     feedback,
     sensitivity,
     audioLevel,
     thresholdPct,
     cycleSensitivity,
+    toggleStandby,
+    recordCalibrationSample,
+    finishCalibration,
+    resetCalibration,
     start,
     stop,
-  } = useVoice({ onAction: handleVoiceAction });
+    showFeedback,
+  } = useVoice({ onAction: handleVoiceAction, calibrating });
 
-  // window size follows open/collapsed or startup splash
+  showToastRef.current = showFeedback;
+
+  // window size follows open/collapsed, expanded panels, or startup splash
   useEffect(() => {
-    if (searching) invoke("set_search", { on: true });
+    if (searching || calibrating) invoke("set_search", { on: true });
     else invoke("set_open", { open: open || booting });
-  }, [open, searching, booting]);
+  }, [open, searching, calibrating, booting]);
   useEffect(() => { localStorage.setItem("theme", theme); }, [theme]);
 
-  // pop up during startup splash, music playback, or active voice control
+  // pop up during startup splash, music playback, or active/calibration voice sessions
   useEffect(() => {
-    if (booting || listening) {
+    if (booting || listening || calibrating || searching) {
       invoke("set_visible", { visible: true });
       return;
     }
@@ -117,7 +161,18 @@ export default function App() {
     if (playing) { invoke("set_visible", { visible: true }); return; }
     const id = setTimeout(() => invoke("set_visible", { visible: false }), 30_000);
     return () => clearTimeout(id);
-  }, [trackKey, playing, listening, booting]);
+  }, [trackKey, playing, listening, calibrating, searching, booting]);
+
+  // Allow opening calibration from the system tray menu
+  useEffect(() => {
+    const un = listen("ui://open-calibration", () => {
+      setBooting(false);
+      setSearching(false);
+      setCalibrating(true);
+      setOpen(true);
+    });
+    return () => { un.then((f) => f()); };
+  }, []);
 
   // Global hotkey: Alt+V or V to toggle voice control (unless typing in an input)
   useEffect(() => {
@@ -158,7 +213,7 @@ export default function App() {
     return <DoomsdaySplash onDone={dismissBoot} />;
   }
 
-  if (!track && !listening && !searching) {
+  if (!track && !listening && !searching && !calibrating) {
     return (
       <div
         className="island idle"
@@ -182,7 +237,7 @@ export default function App() {
       data-theme={theme}
       style={{ ["--accent" as any]: effectiveAccent }}
       onMouseEnter={() => { hover.current = true; setOpen(true); }}
-      onMouseLeave={() => { hover.current = false; if (!searching && !listening) setOpen(false); }}
+      onMouseLeave={() => { hover.current = false; if (!searching && !calibrating && !listening) setOpen(false); }}
     >
       {feedback && <div className="voice-toast">{feedback}</div>}
 
@@ -191,6 +246,20 @@ export default function App() {
           initialQuery={searchQuery}
           onClose={() => { setSearching(false); setOpen(false); setSearchQuery(""); }}
           onVoiceSearch={start}
+          onOpenCalibration={() => { setSearching(false); setCalibrating(true); setOpen(true); }}
+        />
+      ) : calibrating ? (
+        <VoiceCalibrate
+          calibrated={calibrated}
+          standbyOn={standbyOn}
+          standbyStatus={standbyStatus}
+          audioLevel={audioLevel}
+          thresholdPct={thresholdPct}
+          onToggleStandby={toggleStandby}
+          onRecordSample={recordCalibrationSample}
+          onFinishCalibration={finishCalibration}
+          onResetCalibration={resetCalibration}
+          onClose={() => { setCalibrating(false); if (!track) setOpen(false); }}
         />
       ) : (<>
       <div className="row">
@@ -198,7 +267,10 @@ export default function App() {
         <div className="meta">
           {listening && !open ? (
             <div className="voice-pill">
-              <span className="voice-dot" /> Listening… ({audioLevel}%) [Sens: {sensitivity.toUpperCase()}]
+              <span className="voice-dot" />{" "}
+              {armed
+                ? `Listening (${Math.ceil(armedRemainMs / 1000)}s)… Speak command`
+                : `Listening… (${audioLevel}%)`}
             </div>
           ) : open ? (
             <>
@@ -244,6 +316,14 @@ export default function App() {
             onRetry={() => load(true)}
           />
           <div className="bar"><div style={{ width: `${pct}%` }} /></div>
+          {armed && (
+            <div className="wake-countdown-bar" title="Active wake window">
+              <div
+                className="wake-countdown-fill"
+                style={{ width: `${Math.max(0, Math.min(100, (armedRemainMs / ACTIVE_WINDOW_MS) * 100))}%` }}
+              />
+            </div>
+          )}
           {listening && (
             <div
               className="audio-meter-bar"
@@ -264,20 +344,34 @@ export default function App() {
             <button title="Next track (or say 'skip')" onClick={() => invoke("media_cmd", { action: "next" })}>⏭</button>
             <button
               className={`mic-btn ${listening ? "listening" : ""}`}
-              title={listening ? "Listening… Click to cancel" : "Voice control (Click or Alt+V to speak)"}
+              title={listening ? "Listening… Click to cancel" : "Push-to-talk (Click or Alt+V)"}
               onClick={listening ? stop : start}
             >
               🎙️
+            </button>
+            <button
+              className={`chip ${standbyOn ? "wake-on" : ""}`}
+              title={standbyOn ? standbyStatus : 'Turn on hands-free "Hello Lizmo" standby wake'}
+              onClick={toggleStandby}
+            >
+              {standbyOn ? "Wake:ON" : "Wake"}
+            </button>
+            <button
+              className="chip"
+              title={calibrated ? "3-phrase calibrated · Click to recalibrate" : "Calibrate 3 voice phrases"}
+              onClick={() => { setSearching(false); setCalibrating(true); setOpen(true); }}
+            >
+              {calibrated ? "Voice ✓" : "Voice"}
             </button>
             <button
               className="chip sens-btn"
               title={`Mic Sensitivity: ${sensitivity.toUpperCase()} (${thresholdPct}% threshold) · Click to switch`}
               onClick={cycleSensitivity}
             >
-              Sens: {sensitivity.toUpperCase()}
+              {sensitivity.toUpperCase()}
             </button>
-            <button title="Search catalog" onClick={() => { setSearching(true); setOpen(true); }}>🔍</button>
-            <button className="chip" onClick={nextTheme}>◐ {theme}</button>
+            <button title="Search catalog" onClick={() => { setCalibrating(false); setSearching(true); setOpen(true); }}>🔍</button>
+            <button className="chip theme-chip" onClick={nextTheme}>◐ {theme}</button>
           </div>
         </>
       )}
