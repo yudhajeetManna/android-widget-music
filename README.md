@@ -2,9 +2,16 @@
 
 Pops up on startup with an animated Doomsday splash intro and when music plays, smooth auto-scrolling & word-synced lyrics, 6 themes (Doomsday default, Glass, Neon, Minimal, Sunset, Mono), song search, and hands-free voice control.
 
+## Separate Downloads (Windows & Android)
+
+| Platform | Package | Version | Direct Download | Source Branch |
+| :--- | :--- | :--- | :--- | :--- |
+| **Windows 11 (x64)** | NSIS `.exe` Installer | `v0.4.0` | [**Download Lizmo-Windows-Setup.exe**](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) | [`windows`](https://github.com/yudhajeetManna/android-widget-music/tree/windows) ([All Windows Releases](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest)) |
+| **Android (8.0+)** | Signed `.apk` | `v0.13.0` | [**Download Lizmo.apk**](https://github.com/yudhajeetManna/android-widget-music/releases/download/android-latest/Lizmo.apk) | [`main`](https://github.com/yudhajeetManna/android-widget-music/tree/main) ([All Android Releases](https://github.com/yudhajeetManna/android-widget-music/releases/tag/android-latest)) |
+
 ## Build the installer (GitHub Actions)
-1. Push this folder to a GitHub repo on `main`.
-2. Wait for build-windows to go green, then open Releases and download the .exe installer.
+1. Push changes to the `windows` branch (or trigger `build-windows` in Actions).
+2. Wait for `build-windows` to go green, then download **`Lizmo-Windows-Setup.exe`** directly from [`windows-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest) or the versioned `win-v0.4.x` release.
 
 ## Use
 - Runs from the tray icon (right-click > Quit Lizmo). Put a shortcut in `shell:startup` to launch with Windows.

@@ -1,6 +1,6 @@
 name: build-windows
 on:
-  push: { branches: [main, windows] }
+  push: { branches: [windows] }
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,12 +17,62 @@ jobs:
       - run: npm install
       - run: npx tauri icon app-icon.png
       - run: npm run tauri build
+
+      - name: Stage Windows installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $exe = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          if (-not $exe) { throw "No NSIS .exe installer found" }
+          Copy-Item $exe.FullName "release-assets/$($exe.Name)"
+          Copy-Item $exe.FullName "release-assets/Lizmo-Windows-Setup.exe"
+
       - uses: actions/upload-artifact@v4
         with:
           name: lizmo-windows
-          path: src-tauri/target/release/bundle/nsis/*.exe
-      - uses: softprops/action-gh-release@v2
+          path: release-assets/*.exe
+
+      - name: Publish versioned Windows release
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: win-v0.4.${{ github.run_number }}
-          name: Lizmo for Windows v0.4.${{ github.run_number }}
-          files: src-tauri/target/release/bundle/nsis/*.exe
+          target_commitish: ${{ github.sha }}
+          name: "Lizmo for Windows v0.4.${{ github.run_number }}"
+          make_latest: 'false'
+          body: |
+            ## Lizmo for Windows v0.4.${{ github.run_number }}
+
+            ### What's New
+            - **Avengers: Doomsday Startup Splash (`0.4.0`)**: Compact startup hero intro with animated emerald equalizer, obsidian mist backdrop, and live loading progress bar before entering standby/playback.
+            - **Doomsday Edition Branding**: Obsidian, brushed-steel, and Doom Emerald (`#18e08f`) default theme, voice theme command (`"theme doomsday"`), and updated desktop app icon.
+            - **Desktop Floating Island**: Smooth auto-scrolling & word-synced lyrics, Spotify/YouTube Music search, voice controls, and tray integration.
+
+            ### Separate Platform Downloads
+            - **Windows Installer**: Download `Lizmo-Windows-Setup.exe` below (or via the permanent [`windows-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) link).
+            - **Android APK**: Download [`Lizmo.apk`](https://github.com/yudhajeetManna/android-widget-music/releases/download/android-latest/Lizmo.apk) from Android Releases (`main` branch).
+          files: |
+            release-assets/*.exe
+
+      - name: Reset rolling windows-latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete windows-latest --cleanup-tag --yes || true
+          git push origin --delete windows-latest || true
+
+      - name: Publish rolling Windows download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          target_commitish: ${{ github.sha }}
+          name: "Lizmo for Windows (Latest Installer)"
+          make_latest: 'false'
+          body: |
+            ## Lizmo for Windows (Latest)
+
+            Direct permanent installer link: **`Lizmo-Windows-Setup.exe`**
+
+            - Built automatically from the [`windows`](https://github.com/yudhajeetManna/android-widget-music/tree/windows) branch.
+            - Looking for Android? Download **`Lizmo.apk`** from [`android-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/tag/android-latest).
+          files: release-assets/Lizmo-Windows-Setup.exe
