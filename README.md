@@ -6,7 +6,7 @@ Pops up on startup with an animated Doomsday splash intro and when music plays, 
 
 | Platform | Package | Version | Direct Download | Source Branch |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows 11 (x64)** | NSIS `.exe` Installer | `v0.5.1` | [**Download Lizmo-Windows-Setup.exe**](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) | [`windows`](https://github.com/yudhajeetManna/android-widget-music/tree/windows) ([All Windows Releases](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest)) |
+| **Windows 11 (x64)** | NSIS `.exe` Installer | `v0.5.2` | [**Download Lizmo-Windows-Setup.exe**](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) | [`windows`](https://github.com/yudhajeetManna/android-widget-music/tree/windows) ([All Windows Releases](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest)) |
 | **Android (8.0+)** | Signed `.apk` | `v0.13.0` | [**Download Lizmo.apk**](https://github.com/yudhajeetManna/android-widget-music/releases/download/android-latest/Lizmo.apk) | [`main`](https://github.com/yudhajeetManna/android-widget-music/tree/main) ([All Android Releases](https://github.com/yudhajeetManna/android-widget-music/releases/tag/android-latest)) |
 
 ## Build the installer (GitHub Actions)

@@ -52,6 +52,26 @@ export default function App() {
   const durBucket = track?.duration_ms ? Math.round(track.duration_ms / 15000) : 0;
   const playing = !!track?.playing;
 
+  const [syncOffsetMs, setSyncOffsetMs] = useState(0);
+  useEffect(() => {
+    if (!trackKey) { setSyncOffsetMs(0); return; }
+    const saved = Number(localStorage.getItem(`sync_off:${trackKey}`) || "0");
+    setSyncOffsetMs(Number.isFinite(saved) ? saved : 0);
+  }, [trackKey]);
+
+  const nudgeSync = useCallback((deltaMs: number | null) => {
+    if (!trackKey) return;
+    setSyncOffsetMs((prev) => {
+      const next = deltaMs === null ? 0 : Math.max(-15000, Math.min(15000, prev + deltaMs));
+      if (next === 0) localStorage.removeItem(`sync_off:${trackKey}`);
+      else localStorage.setItem(`sync_off:${trackKey}`, String(next));
+      return next;
+    });
+  }, [trackKey]);
+
+  const getSyncedPos = useCallback(() => Math.max(0, getPos() + syncOffsetMs), [getPos, syncOffsetMs]);
+  const syncedPos = Math.max(0, pos + syncOffsetMs);
+
   const load = (force: boolean) => {
     if (!track) return;
     const gen = ++loadGen.current;
@@ -209,7 +229,7 @@ export default function App() {
 
   const dismissBoot = useCallback(() => setBooting(false), []);
 
-  const idx = useMemo(() => findActiveLineIdx(lines, pos), [lines, pos]);
+  const idx = useMemo(() => findActiveLineIdx(lines, syncedPos), [lines, syncedPos]);
 
   if (booting) {
     return <DoomsdaySplash onDone={dismissBoot} />;
@@ -287,15 +307,29 @@ export default function App() {
                 >
                   {status}
                 </button>
+                {lines.length > 0 && (
+                  <span className="sync-nudge" title="Adjust lyrics alignment with music">
+                    <button type="button" title="Delay lyrics (-0.25s)" onClick={() => nudgeSync(-250)}>−</button>
+                    <button
+                      type="button"
+                      className="sync-val"
+                      title="Click to reset sync offset"
+                      onClick={() => nudgeSync(null)}
+                    >
+                      {syncOffsetMs === 0 ? "0s" : `${syncOffsetMs > 0 ? "+" : ""}${(syncOffsetMs / 1000).toFixed(2).replace(/\.?0+$/, "")}s`}
+                    </button>
+                    <button type="button" title="Advance lyrics (+0.25s)" onClick={() => nudgeSync(250)}>+</button>
+                  </span>
+                )}
               </span>
             </>
           ) : (
             <>
               <PillLyric
                 lines={lines}
-                getPos={getPos}
+                getPos={getSyncedPos}
                 playing={playing}
-                pos={pos}
+                pos={syncedPos}
                 fallback={track?.title ?? "Lizmo"}
               />
               {!pillHasLyric && <span>{track?.artist ?? ""}</span>}
@@ -311,13 +345,13 @@ export default function App() {
         <>
           <LyricsView
             lines={lines}
-            getPos={getPos}
+            getPos={getSyncedPos}
             playing={playing}
-            pos={pos}
+            pos={syncedPos}
             loaded={loaded}
             onRetry={() => load(true)}
             onSeek={(ms) => {
-              invoke("media_cmd", { action: "seek_abs", value: Math.round(ms) })
+              invoke("media_cmd", { action: "seek_abs", value: Math.max(0, Math.round(ms - syncOffsetMs)) })
                 .then(() => window.setTimeout(refreshMedia, 160))
                 .catch(() => {});
             }}

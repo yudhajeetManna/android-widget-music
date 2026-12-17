@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Line, Word } from "./lib/lyrics";
 
-const LINE_LEAD_MS = 120;
-const WORD_LEAD_MS = 60;
+const LINE_LEAD_MS = 40;
+const WORD_LEAD_MS = 0;
 const MANUAL_SCROLL_PAUSE_MS = 2600;
 
 export function findActiveLineIdx(lines: Line[], posMs: number): number {

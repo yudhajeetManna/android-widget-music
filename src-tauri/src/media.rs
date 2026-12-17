@@ -42,7 +42,19 @@ impl Default for Track {
     }
 }
 
+struct TimelineAnchor {
+    key: String,
+    playing: bool,
+    raw_pos_ticks: i64,
+    updated_ticks: i64,
+    anchor_pos_ms: i64,
+    anchor_at: Instant,
+    rate: f64,
+    duration_ms: i64,
+}
+
 static ART_CACHE: Mutex<(String, Option<String>)> = Mutex::new((String::new(), None));
+static ANCHOR: Mutex<Option<TimelineAnchor>> = Mutex::new(None);
 
 fn now_filetime_ticks() -> i64 {
     SystemTime::now()
@@ -71,6 +83,121 @@ fn read_art(p: &GlobalSystemMediaTransportControlsSessionMediaProperties) -> Opt
         "data:image/jpeg;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(buf)
     ))
+}
+
+fn clamp_pos(pos_ms: i64, duration_ms: i64) -> i64 {
+    if duration_ms > 0 {
+        pos_ms.clamp(0, duration_ms)
+    } else {
+        pos_ms.max(0)
+    }
+}
+
+/// Computes live playback position from SMTC without counting paused wall-clock time or stale timestamps.
+fn resolve_live_position(
+    key: &str,
+    playing: bool,
+    raw_pos_ticks: i64,
+    updated_ticks: i64,
+    rate: f64,
+    duration_ms: i64,
+) -> i64 {
+    let now = Instant::now();
+    let now_ft = now_filetime_ticks();
+    let raw_pos_ms = (raw_pos_ticks / 10_000).max(0);
+    let updated_age_ms = if updated_ticks > FILETIME_UNIX_EPOCH_TICKS && now_ft >= updated_ticks {
+        Some((now_ft - updated_ticks) / 10_000)
+    } else {
+        None
+    };
+
+    let mut lock = ANCHOR.lock().unwrap();
+    if let Some(a) = lock.as_mut() {
+        let same_track = a.key == key;
+        let same_snapshot = same_track
+            && a.raw_pos_ticks == raw_pos_ticks
+            && a.updated_ticks == updated_ticks;
+
+        if same_snapshot {
+            if !playing {
+                if a.playing {
+                    // Transition playing -> paused with stale raw_pos: freeze extrapolated clock at pause instant
+                    let elapsed = a.anchor_at.elapsed().as_millis() as i64;
+                    a.anchor_pos_ms = clamp_pos(
+                        a.anchor_pos_ms + (elapsed as f64 * a.rate).round() as i64,
+                        duration_ms,
+                    );
+                    a.anchor_at = now;
+                    a.playing = false;
+                }
+                return clamp_pos(a.anchor_pos_ms, duration_ms);
+            }
+            if !a.playing {
+                // Transition paused -> playing with stale LastUpdatedTime: resume cleanly from paused position
+                a.playing = true;
+                a.anchor_at = now;
+                a.rate = rate;
+                a.duration_ms = duration_ms;
+                return clamp_pos(a.anchor_pos_ms, duration_ms);
+            }
+            // Playing steadily on same snapshot: advance monotonically from Instant
+            let elapsed = a.anchor_at.elapsed().as_millis() as i64;
+            let live = clamp_pos(
+                a.anchor_pos_ms + (elapsed as f64 * a.rate).round() as i64,
+                duration_ms,
+            );
+            a.rate = rate;
+            a.duration_ms = duration_ms;
+            return live;
+        }
+
+        // Snapshot changed (track change, play/pause with fresh position, seek, or heartbeat)
+        let mut init_pos = raw_pos_ms;
+        if playing {
+            if let Some(age) = updated_age_ms {
+                let is_fresh_resume = same_track && !a.playing;
+                let max_trust = if !same_track || is_fresh_resume { 2500 } else { 300_000 };
+                if (0..=max_trust).contains(&age) {
+                    init_pos += (age as f64 * rate).round() as i64;
+                }
+            }
+        }
+        let clamped = clamp_pos(init_pos, duration_ms);
+        *a = TimelineAnchor {
+            key: key.to_string(),
+            playing,
+            raw_pos_ticks,
+            updated_ticks,
+            anchor_pos_ms: clamped,
+            anchor_at: now,
+            rate,
+            duration_ms,
+        };
+        return clamped;
+    }
+
+    // First snapshot ever seen on attach
+    let mut init_pos = raw_pos_ms;
+    if playing {
+        if let Some(age) = updated_age_ms {
+            let max_trust = if duration_ms > 0 { duration_ms } else { 300_000 };
+            if (0..=max_trust).contains(&age) {
+                init_pos += (age as f64 * rate).round() as i64;
+            }
+        }
+    }
+    let clamped = clamp_pos(init_pos, duration_ms);
+    *lock = Some(TimelineAnchor {
+        key: key.to_string(),
+        playing,
+        raw_pos_ticks,
+        updated_ticks,
+        anchor_pos_ms: clamped,
+        anchor_at: now,
+        rate,
+        duration_ms,
+    });
+    clamped
 }
 
 fn snapshot_session(s: &GlobalSystemMediaTransportControlsSession) -> Option<Track> {
@@ -102,26 +229,9 @@ fn snapshot_session(s: &GlobalSystemMediaTransportControlsSession) -> Option<Tra
         .Position()
         .map(|d| (d.Duration - start_ticks).max(0))
         .unwrap_or(0);
-    let mut position_ms = raw_pos_ticks / 10_000;
-
-    // SMTC Position is a snapshot at LastUpdatedTime; extrapolate live position when playing.
-    if playing {
-        if let Ok(dt) = tl.LastUpdatedTime() {
-            let updated_ticks = dt.UniversalTime;
-            let now_ticks = now_filetime_ticks();
-            if updated_ticks > FILETIME_UNIX_EPOCH_TICKS && now_ticks >= updated_ticks {
-                let elapsed_ms = (now_ticks - updated_ticks) / 10_000;
-                if (0..=3_600_000).contains(&elapsed_ms) {
-                    position_ms += (elapsed_ms as f64 * rate).round() as i64;
-                }
-            }
-        }
-    }
-    if duration_ms > 0 {
-        position_ms = position_ms.clamp(0, duration_ms);
-    } else {
-        position_ms = position_ms.max(0);
-    }
+    let updated_ticks = tl.LastUpdatedTime().map(|d| d.UniversalTime).unwrap_or(0);
+    let position_ms =
+        resolve_live_position(&key, playing, raw_pos_ticks, updated_ticks, rate, duration_ms);
 
     let art = {
         let mut cache = ART_CACHE.lock().unwrap();
@@ -155,9 +265,10 @@ pub fn start(app: AppHandle) {
         let mut last = Track::default();
         let mut last_emit_at = Instant::now();
         loop {
-            thread::sleep(Duration::from_millis(250));
+            thread::sleep(Duration::from_millis(200));
             let Some(s) = session() else {
                 if !last.title.is_empty() {
+                    *ANCHOR.lock().unwrap() = None;
                     last = Track::default();
                     last_emit_at = Instant::now();
                     let _ = app.emit("media://update", &last);
@@ -180,8 +291,8 @@ pub fn start(app: AppHandle) {
                 || t.playing != last.playing
                 || t.duration_ms != last.duration_ms
                 || (t.rate - last.rate).abs() > 0.01
-                || (t.playing && (drift > 450 || elapsed_ms > 5000))
-                || (!t.playing && drift > 200);
+                || (t.playing && (drift > 350 || elapsed_ms > 5000))
+                || (!t.playing && drift > 150);
 
             if changed {
                 let _ = app.emit("media://update", &t);
@@ -300,35 +411,23 @@ pub fn media_cmd(action: String, value: Option<i64>) -> Result<String, String> {
                 }
                 "restart" => {
                     let _ = s.TryChangePlaybackPositionAsync(start_ticks);
+                    if let Some(a) = ANCHOR.lock().unwrap().as_mut() {
+                        a.anchor_pos_ms = 0;
+                        a.anchor_at = Instant::now();
+                    }
                     Ok("Restart".to_string())
                 }
                 "seek_rel" => {
                     let delta_ms = value.unwrap_or(0);
-                    let tl = s.GetTimelineProperties().map_err(|e| e.to_string())?;
-                    let playing_now = s
-                        .GetPlaybackInfo()
-                        .ok()
-                        .and_then(|pb| pb.PlaybackStatus().ok())
-                        == Some(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
-                    let mut cur_ticks = tl.Position().map(|d| d.Duration).unwrap_or(start_ticks);
-                    if playing_now {
-                        if let Ok(dt) = tl.LastUpdatedTime() {
-                            let updated = dt.UniversalTime;
-                            let now = now_filetime_ticks();
-                            if updated > FILETIME_UNIX_EPOCH_TICKS && now >= updated {
-                                let elapsed = now - updated;
-                                if elapsed <= 36_000_000_000 {
-                                    cur_ticks += elapsed;
-                                }
-                            }
-                        }
+                    let current = snapshot_session(&s);
+                    let cur_ms = current.as_ref().map(|t| t.position_ms).unwrap_or(0);
+                    let dur_ms = current.as_ref().map(|t| t.duration_ms).unwrap_or(0);
+                    let next_ms = clamp_pos(cur_ms + delta_ms, dur_ms);
+                    let _ = s.TryChangePlaybackPositionAsync(start_ticks + next_ms * 10_000);
+                    if let Some(a) = ANCHOR.lock().unwrap().as_mut() {
+                        a.anchor_pos_ms = next_ms;
+                        a.anchor_at = Instant::now();
                     }
-                    let end_ticks = tl.EndTime().map(|d| d.Duration).unwrap_or(0);
-                    let mut target = (cur_ticks + delta_ms * 10_000).max(start_ticks);
-                    if end_ticks > start_ticks {
-                        target = target.min(end_ticks);
-                    }
-                    let _ = s.TryChangePlaybackPositionAsync(target);
                     Ok(if delta_ms >= 0 {
                         format!("+{}s", delta_ms / 1000)
                     } else {
@@ -338,6 +437,10 @@ pub fn media_cmd(action: String, value: Option<i64>) -> Result<String, String> {
                 "seek_abs" => {
                     let pos_ms = value.unwrap_or(0).max(0);
                     let _ = s.TryChangePlaybackPositionAsync(start_ticks + pos_ms * 10_000);
+                    if let Some(a) = ANCHOR.lock().unwrap().as_mut() {
+                        a.anchor_pos_ms = pos_ms;
+                        a.anchor_at = Instant::now();
+                    }
                     let secs = pos_ms / 1000;
                     Ok(format!("Seek {}:{:02}", secs / 60, secs % 60))
                 }

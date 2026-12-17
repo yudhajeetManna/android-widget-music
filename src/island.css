@@ -20,6 +20,27 @@ html, body, #root { margin: 0; height: 100%; background: transparent; overflow: 
   transition: opacity .15s ease, text-decoration-color .15s ease;
 }
 .src-btn:hover { opacity: 1; text-decoration-color: currentColor; }
+.sync-nudge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 0 3px;
+}
+.sync-nudge button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  padding: 0 3px;
+  cursor: pointer;
+  opacity: 0.8;
+}
+.sync-nudge button:hover { opacity: 1; color: var(--accent); }
+.sync-nudge .sync-val { font-variant-numeric: tabular-nums; }
 .bars { display: flex; gap: 2px; align-items: flex-end; height: 16px; }
 .bars i { width: 3px; height: 4px; background: var(--accent); border-radius: 2px; }
 .bars.on i { animation: eq .8s ease-in-out infinite alternate; }

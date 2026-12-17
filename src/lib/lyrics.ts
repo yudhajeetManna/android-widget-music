@@ -33,13 +33,14 @@ type Found = { source: string; text: string; synced: boolean; format?: "lrc" | "
 /* Chain: LRCLIB (ELRC / synced) -> NetEase (YRC word-synced / LRC synced) -> LRCLIB plain text with estimated timing */
 
 const noise =
-  /[(\[][^)\]]*(official|video|audio|lyric|lyrics|hd|4k|remaster|remastered|live|from|feat|ft\.|with)[^)\]]*[)\]]/gi;
-const dashTail = /\s+-\s+(remaster(ed)?|\d{4}|from\s|live|official|lyric).*$/i;
+  /[(\[【][^)\]】]*(official|video|audio|lyric|lyrics|mv|hd|4k|8k|remaster|remastered|live|visualizer|full\s*song|from|feat|ft\.|with)[^)\]】]*[)\]】]/gi;
+const pipeTail = /\s+\|.*$/;
+const dashTail = /\s+-\s+(remaster(ed)?|\d{4}|from\s|live|official|lyric|youtube|music).*$/i;
 const topic = /\s*-\s*topic$/i;
 const artistSplit = /\s*(,|&|;|\sfeat\.?\s|\sft\.?\s|\sx\s)\s*/i;
 
 export const cleanTitle = (s: string) =>
-  s.replace(noise, "").replace(dashTail, "").replace(topic, "").trim();
+  s.replace(noise, "").replace(pipeTail, "").replace(dashTail, "").replace(topic, "").trim();
 export const firstArtist = (s: string) =>
   s.replace(topic, "").split(artistSplit)[0].trim();
 
@@ -77,10 +78,18 @@ function tokenizeCore(trimmed: string, trailingSpace: boolean): { text: string; 
   return tokens;
 }
 
+function syllableCount(word: string): number {
+  const cjk = word.match(/[\u3040-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\uAC00-\uD7AF\u0900-\u0DFF]/g);
+  if (cjk) return cjk.length * 1.15;
+  const vowels = word.match(/[aeiouyà-öø-ÿ]+/gi);
+  if (vowels) return vowels.length;
+  return Math.max(1, word.replace(/[^\p{L}\p{N}]/gu, "").length * 0.45);
+}
+
 function tokenWeight(text: string): number {
-  const cleanLen = text.replace(/[^\p{L}\p{N}]/gu, "").length || 1;
-  const pause = /[,;:]$/.test(text) ? 0.7 : /[.!?…]$/.test(text) ? 1.2 : 0;
-  return 1.3 + cleanLen * 0.8 + pause;
+  const syllables = syllableCount(text);
+  const pause = /[,;:]$/.test(text) ? 0.55 : /[.!?…]$/.test(text) ? 0.95 : 0;
+  return 0.65 + syllables * 1.0 + pause;
 }
 
 function distributeTokens(
@@ -92,10 +101,10 @@ function distributeTokens(
 ): Word[] {
   if (!tokens.length) return [];
   const totalWeight = tokens.reduce((acc, tok) => acc + tokenWeight(tok.text), 0) || 1;
-  const span = Math.max(80 * tokens.length, durMs * fillRatio);
+  const span = Math.max(70 * tokens.length, durMs * fillRatio);
   let cursor = startMs;
   return tokens.map((tok) => {
-    const d = Math.max(60, (span * tokenWeight(tok.text)) / totalWeight);
+    const d = Math.max(55, (span * tokenWeight(tok.text)) / totalWeight);
     const w: Word = { t: cursor, d, text: tok.text, space: tok.space, exact };
     cursor += d;
     return w;
@@ -103,16 +112,16 @@ function distributeTokens(
 }
 
 function computeLineEnd(t: number, nextT: number | undefined, textLen: number, durMs: number): number {
-  const estDur = Math.max(1500, Math.min(6500, textLen * 95 + 750));
+  const estDur = Math.max(1150, Math.min(5400, textLen * 78 + 600));
   if (nextT !== undefined && nextT > t) {
     const rawGap = nextT - t;
     if (rawGap <= 7000) {
-      return Math.max(t + 250, Math.min(nextT - 40, t + Math.max(estDur, rawGap * 0.92)));
+      return Math.max(t + 250, Math.min(nextT - 55, t + Math.min(estDur * 1.25, rawGap * 0.88)));
     }
-    return Math.min(nextT - 100, t + estDur);
+    return Math.min(nextT - 120, t + estDur);
   }
   if (durMs > t + 300) {
-    return Math.min(durMs, t + Math.max(estDur, 2500));
+    return Math.min(durMs, t + Math.max(estDur, 2200));
   }
   return t + estDur;
 }
@@ -191,6 +200,9 @@ function parseEnhancedLrcLine(
   };
 }
 
+const INTRO_CREDIT_RE =
+  /^(?:composer|lyricist|arranger|writer|producer|vocals|mixed\s*by|mastered\s*by|作词|作曲|编曲|制作人|演唱|词|曲)\s*[:：]/i;
+
 function finalizeRawRows(
   rows: { t: number; rawBody: string }[],
   durMs: number,
@@ -199,7 +211,11 @@ function finalizeRawRows(
   const sorted = [...rows].sort((a, b) => a.t - b.t);
   const compact: { t: number; rawBody: string }[] = [];
   for (const r of sorted) {
-    const isEmpty = !r.rawBody.replace(/<\d+:\d+(?:\.\d+)?>/g, "").trim();
+    const plainCheck = r.rawBody.replace(/<\d+:\d+(?:\.\d+)?>/g, "").trim();
+    if (r.t < 10_000 && plainCheck && INTRO_CREDIT_RE.test(plainCheck)) {
+      continue;
+    }
+    const isEmpty = !plainCheck;
     if (isEmpty && (!compact.length || !compact[compact.length - 1].rawBody.trim())) {
       continue;
     }
@@ -401,7 +417,7 @@ async function lrclib(title: string, artist: string, album: string, durMs: numbe
   return mismatchedFallback ?? plain;
 }
 
-async function netease(title: string, artist: string, durMs: number): Promise<Found | null> {
+async function netease(title: string, artist: string, durMs: number, maxDiffMs = 12000): Promise<Found | null> {
   const s = await getJson(
     `https://music.163.com/api/search/get/web?csrf_token=&type=1&offset=0&limit=6&s=${enc(artist + " " + title)}`
   );
@@ -414,7 +430,7 @@ async function netease(title: string, artist: string, durMs: number): Promise<Fo
     const score = durMs > 0 && d > 0 ? Math.abs(d - durMs) : 5000 + i;
     if (score < best) { best = score; id = o.id; }
   });
-  if (id < 0 || best > 12000) return null;
+  if (id < 0 || best > maxDiffMs) return null;
   const l = await getJson(`https://music.163.com/api/song/lyric?id=${id}&lv=1&kv=1&tv=-1&yv=1`);
   const yrc = l?.yrc?.lyric;
   if (typeof yrc === "string" && parseYrc(yrc, durMs).length > 0) {
@@ -424,17 +440,28 @@ async function netease(title: string, artist: string, durMs: number): Promise<Fo
   return txt ? { source: "NetEase", text: txt, synced: true, format: "lrc" } : null;
 }
 
+function hasEnhancedWordTags(lrcText: string): boolean {
+  return /<\d+:\d+(?:\.\d+)?>/.test(lrcText);
+}
+
 export async function getLyrics(
   rawTitle: string, rawArtist: string, album: string, durMs: number, force = false
 ): Promise<Result> {
   let title = cleanTitle(rawTitle);
   let artist = firstArtist(rawArtist);
-  if (!artist && title.includes(" - ")) {
-    artist = title.split(" - ")[0].trim();
-    title = title.split(" - ").slice(1).join(" - ").trim();
+  let splitCandidate: { title: string; artist: string } | null = null;
+  if (title.includes(" - ")) {
+    const left = title.split(" - ")[0].trim();
+    const right = title.split(" - ").slice(1).join(" - ").trim();
+    if (!artist) {
+      artist = left;
+      title = right;
+    } else if (left && right) {
+      splitCandidate = { artist: firstArtist(left), title: cleanTitle(right) };
+    }
   }
   const durBucket = durMs > 0 ? Math.round(durMs / 15000) : 0;
-  const key = `lyr3:${artist}|${title}|${durBucket}`;
+  const key = `lyr4:${artist}|${title}|${durBucket}`;
   if (force) localStorage.removeItem(key);
   const cached = localStorage.getItem(key);
   if (cached) {
@@ -442,8 +469,24 @@ export async function getLyrics(
   }
   let found: Found | null = null;
   try {
-    const lrc = await lrclib(title, artist, album, durMs);
-    found = lrc && lrc.synced ? lrc : (await netease(title, artist, durMs)) ?? lrc;
+    let lrc = await lrclib(title, artist, album, durMs);
+    if ((!lrc || !lrc.synced) && splitCandidate) {
+      const alt = await lrclib(splitCandidate.title, splitCandidate.artist, "", durMs);
+      if (alt && (alt.synced || !lrc)) {
+        lrc = alt;
+        title = splitCandidate.title;
+        artist = splitCandidate.artist;
+      }
+    }
+    if (lrc && lrc.synced && hasEnhancedWordTags(lrc.text)) {
+      found = lrc;
+    } else if (lrc && lrc.synced) {
+      // Check NetEase for exact word-by-word YRC within tight duration match (±6s)
+      const neYrc = await netease(title, artist, durMs, 6000);
+      found = neYrc?.format === "yrc" ? neYrc : lrc;
+    } else {
+      found = (await netease(title, artist, durMs)) ?? lrc;
+    }
   } catch { /* offline */ }
   if (!found) return { lines: [], source: "none" };
   localStorage.setItem(key, JSON.stringify(found));
