@@ -4,14 +4,15 @@
 
 **Dynamic Island Floating Music Overlay with Synchronized Karaoke Lyrics, Real-Time Translation, and Hands-Free Voice Control for Android.**
 
-[![Release](https://img.shields.io/badge/Release-v0.13.0%20(Signed)-10B981?style=for-the-badge&logo=android)](https://github.com/yudhajeetManna/android-widget-music/releases)
+[![Android Release](https://img.shields.io/badge/Android-v0.13.0%20(Signed%20APK)-10B981?style=for-the-badge&logo=android)](https://github.com/yudhajeetManna/android-widget-music/releases/tag/android-latest)
+[![Windows Release](https://img.shields.io/badge/Windows%2011-v0.4.0%20(.exe%20Installer)-0EA5E9?style=for-the-badge&logo=windows)](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-brightgreen?style=for-the-badge&logo=android)](https://developer.android.com)
 [![Build Status](https://img.shields.io/badge/Build-Automated%20CI%2FCD-success?style=for-the-badge&logo=githubactions)](https://github.com/yudhajeetManna/android-widget-music/actions)
 [![Security](https://img.shields.io/badge/Security-Signed%20Release%20Key-blue?style=for-the-badge)](#-why-is-it-safe)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Telemetry-blue?style=for-the-badge)](#-privacy--permissions)
 [![License](https://img.shields.io/badge/License-MIT-orange?style=for-the-badge)](LICENSE)
 
-[**📥 Download Latest Signed APK (v0.13.0)**](https://github.com/yudhajeetManna/android-widget-music/releases/latest/download/Lizmo.apk) • [**✨ Features**](#-features) • [**🚀 Installation**](#-quick-installation-guide) • [**🗣️ Voice Commands**](#-voice-commands-cheat-sheet) • [**🛠️ Troubleshooting**](#%EF%B8%8F-troubleshooting)
+[**🤖 Download Android APK (v0.13.0)**](https://github.com/yudhajeetManna/android-widget-music/releases/download/android-latest/Lizmo.apk) • [**🪟 Download Windows 11 (.exe v0.4.0)**](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) • [**✨ Features**](#-features) • [**🚀 Installation**](#-quick-installation-guide) • [**🗣️ Voice Commands**](#-voice-commands-cheat-sheet) • [**🛠️ Troubleshooting**](#%EF%B8%8F-troubleshooting)
 
 </div>
 
@@ -68,9 +69,13 @@
 > [!TIP]
 > **No compilation or Android Studio required!** GitHub Actions automatically builds clean, signed release APK binaries upon every push.
 
-### 1. Download
-Get the latest signed build directly from GitHub Releases:
-* **[👉 Download Lizmo.apk (Latest v0.6.0 Signed Release)](https://github.com/yudhajeetManna/android-widget-music/releases/latest/download/Lizmo.apk)**
+### 1. Separate Downloads (Android & Windows)
+Get the latest build for your platform directly from GitHub Releases (Windows and Android builds use separate release tags so neither overwrites the other):
+
+| Platform | Package | Version | Direct Download | Release Page & Source |
+| :--- | :--- | :--- | :--- | :--- |
+| **Android (8.0+)** | Signed `.apk` | `v0.13.0` | [**👉 Download Lizmo.apk**](https://github.com/yudhajeetManna/android-widget-music/releases/download/android-latest/Lizmo.apk) | [`android-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/tag/android-latest) (`main`) |
+| **Windows 11 (x64)** | NSIS `.exe` Installer | `v0.4.0` | [**👉 Download Lizmo-Windows-Setup.exe**](https://github.com/yudhajeetManna/android-widget-music/releases/download/windows-latest/Lizmo-Windows-Setup.exe) | [`windows-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest) ([`windows`](https://github.com/yudhajeetManna/android-widget-music/tree/windows)) |
 
 ### 2. Install & Grant Permissions
 1. Open the downloaded `Lizmo.apk` and tap **Install** (allow *Install from Unknown Sources* if prompted by your browser).

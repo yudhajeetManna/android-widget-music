@@ -43,7 +43,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.13.${{ github.run_number }}
-          name: "Lizmo v0.13.${{ github.run_number }} - Signed Release"
+          target_commitish: ${{ github.sha }}
+          name: "Lizmo for Android v0.13.${{ github.run_number }} - Signed APK"
+          make_latest: 'true'
           body: |
             ## Lizmo v0.13.${{ github.run_number }}
 
@@ -81,3 +83,26 @@ jobs:
             4. *(Android 13+)* If notification access is greyed out: `Settings > Apps > Lizmo > Menu (⋮) > Allow restricted settings`.
           files: Lizmo.apk
           generate_release_notes: true
+
+      - name: Reset rolling android-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete android-latest --cleanup-tag --yes || true
+          git push origin --delete android-latest || true
+
+      - name: Publish rolling Android download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          target_commitish: ${{ github.sha }}
+          name: "Lizmo for Android (Latest Signed APK)"
+          make_latest: 'false'
+          body: |
+            ## Lizmo for Android (Latest Signed APK)
+
+            Direct permanent APK link: **`Lizmo.apk`**
+
+            - Built automatically from the [`main`](https://github.com/yudhajeetManna/android-widget-music/tree/main) branch.
+            - Looking for Windows 11? Download **`Lizmo-Windows-Setup.exe`** from [`windows-latest`](https://github.com/yudhajeetManna/android-widget-music/releases/tag/windows-latest).
+          files: Lizmo.apk
